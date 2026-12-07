@@ -1,0 +1,56 @@
+/* 経費アプリ 第2版（質問アプリの style.css に足す分） */
+.shoot{display:block;text-align:center;border-radius:14px;padding:16px 14px;background:var(--mint);color:#fff;font-weight:700;font-size:18px;margin:0 0 10px;cursor:pointer}
+.shoot.soft{background:var(--sky-soft);color:var(--text);font-weight:400;font-size:16px;padding:12px 14px}
+.shoot input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.prog{background:var(--sky-soft);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-weight:700}
+.sum{display:flex;gap:8px;margin:0 0 10px}
+.sum div{flex:1;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:center}
+.sum b{display:block;font-size:20px}
+.sum span{font-size:12px;color:var(--sub)}
+.rcpt{display:flex;gap:10px;align-items:stretch;width:100%;text-align:left;background:#fff;color:var(--text);font-weight:400;border:2px solid var(--line);border-radius:12px;padding:6px;margin:0 0 8px}
+.rcpt.todo{border-color:var(--coral);background:var(--coral-soft)}
+.rcpt.off{opacity:.55}
+.rcpt .pic{flex:none;width:56px;height:74px;border-radius:8px;background:#EEF3F2;object-fit:cover;object-position:top}
+.rcpt .body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.rcpt .body span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcpt .body .name{font-weight:700}
+.rcpt .body .sub{font-size:13px;margin:0}
+.rcpt .tag{flex:none;align-self:center;max-width:38%;font-size:13px;font-weight:700;border-radius:10px;padding:6px 8px;background:var(--sky-soft);color:#2B6A99;text-align:center}
+.rcpt .tag.ok{background:var(--mint-soft);color:#2E7D6E}
+.rcpt .tag.ask{background:#fff;color:#B4523F;border:2px solid var(--coral)}
+.rcpt .tag.gray{background:#EEF3F2;color:var(--sub)}
+.month{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;margin:14px 0 6px;padding:4px 10px;background:var(--mint);color:#fff;border-radius:8px}
+.month span{font-size:13px;font-weight:400}
+.big{font-size:22px;font-weight:700;margin:0 0 2px}
+.tiles{display:flex;gap:6px;margin:0 0 6px}
+.tile{flex:1;margin:0;padding:8px 2px;background:#fff;color:var(--text);border:2px solid var(--line);border-radius:12px;font-weight:400;display:flex;flex-direction:column;align-items:center}
+.tile b{font-size:20px}
+.tile span{font-size:11px;color:var(--sub);white-space:nowrap}
+.tile.on{border-color:var(--mint);background:var(--mint-soft)}
+.tile.hot{border-color:var(--coral)}
+.tile.hot b{color:#B4523F}
+.msub{font-size:13px;color:var(--sub);margin:0 0 6px;padding:0 4px}
+.hint{margin:0 0 4px}
+.report p{margin:2px 0}
+textarea.who{min-height:64px}
+label.asklabel{color:#B4523F;font-size:15px;font-weight:700}
+/* 事務所 */
+.xo .cb{flex-direction:row!important;align-items:center;gap:6px}
+.xo .cb input{width:auto}
+table.mon td,table.mon th{white-space:nowrap}
+
+.xo{display:grid;grid-template-columns:110px 1fr;gap:12px;border-top:1px solid var(--line);padding:12px 0}
+.xo .pic{width:110px;max-height:170px;object-fit:cover;object-position:top;border-radius:8px;background:#EEF3F2;cursor:zoom-in}
+.xo .f{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:flex-end}
+.xo .f>div{display:flex;flex-direction:column}
+.xo .f label{font-size:12px;margin:0}
+.xo input,.xo select{font-size:15px;padding:6px 8px;margin:0;border-radius:8px}
+.xo .w1{width:150px}.xo .w2{width:230px}.xo .w3{width:110px}.xo .w4{width:160px}
+.xo .info{font-size:13px;color:var(--sub);margin:6px 0}
+.xo .flag{color:#B4523F;font-weight:700}
+.xo.done{background:#F3FAF8}
+textarea.sendtext{font-size:14px;min-height:150px;background:#F6FAF9}
+.xo .f,.card>.f{margin:0 0 6px}
+.card>.f{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.card>.f select,.card>.f input{width:auto;margin:0}
+.card>.f .w4{width:180px}
