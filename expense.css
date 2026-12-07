@@ -1,4 +1,4 @@
-/* 経費アプリ 第2版（質問アプリの style.css に足す分） */
+/* 経費アプリ 第4版（質問アプリの style.css に足す分） */
 .shoot{display:block;text-align:center;border-radius:14px;padding:16px 14px;background:var(--mint);color:#fff;font-weight:700;font-size:18px;margin:0 0 10px;cursor:pointer}
 .shoot.soft{background:var(--sky-soft);color:var(--text);font-weight:400;font-size:16px;padding:12px 14px}
 .shoot input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -23,9 +23,9 @@
 .month span{font-size:13px;font-weight:400}
 .big{font-size:22px;font-weight:700;margin:0 0 2px}
 .tiles{display:flex;gap:6px;margin:0 0 6px}
-.tile{flex:1;margin:0;padding:8px 2px;background:#fff;color:var(--text);border:2px solid var(--line);border-radius:12px;font-weight:400;display:flex;flex-direction:column;align-items:center}
+.tile{flex:1;margin:0;padding:6px 2px 8px;background:#fff;color:var(--text);border:2px solid var(--line);border-radius:12px;font-weight:400;display:flex;flex-direction:column;align-items:center}
 .tile b{font-size:20px}
-.tile span{font-size:11px;color:var(--sub);white-space:nowrap}
+.tile span{font-size:12px;color:var(--sub);white-space:nowrap}
 .tile.on{border-color:var(--mint);background:var(--mint-soft)}
 .tile.hot{border-color:var(--coral)}
 .tile.hot b{color:#B4523F}
@@ -54,3 +54,30 @@ textarea.sendtext{font-size:14px;min-height:150px;background:#F6FAF9}
 .card>.f{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
 .card>.f select,.card>.f input{width:auto;margin:0}
 .card>.f .w4{width:180px}
+
+/* 第4版：図解 */
+.xico{display:inline-flex;width:22px;height:22px;color:var(--sub)}
+.xico svg{width:100%;height:100%}
+.tile.on .xico{color:#2E7D6E}.tile.on span{color:#2E7D6E;font-weight:700}
+.tile.hot .xico{color:#B4523F}.tile.hot span{color:#B4523F;font-weight:700}
+.tile.dim{opacity:.45}
+.tiles{margin:0 0 10px}
+.tips{display:flex;gap:6px;margin:4px 0 0}
+.tip{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--mint-soft);border-radius:12px;padding:8px 2px;text-align:center}
+.tip.ng{background:var(--coral-soft)}
+.tipico{position:relative;display:inline-flex}
+.tipico .xico{width:34px;height:34px;color:#2E7D6E}
+.tip.ng .tipico .xico{color:#B4523F}
+.tipico i{position:absolute;right:-12px;bottom:-4px;font-style:normal;font-weight:700;font-size:18px;line-height:1;color:#2E7D6E;background:#fff;border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center}
+.tip.ng .tipico i{color:#D2543F}
+.tiptext{font-size:12px;line-height:1.3;white-space:pre-line;color:var(--text);font-weight:700}
+.mkcard{padding:10px 10px 4px}
+.mk-title{font-weight:700;margin:0 0 8px;text-align:center}
+.mk-row{display:flex;gap:6px;margin:0 0 8px}
+.mk{flex:1;background:#fff;border-radius:10px;padding:6px 2px;text-align:center;display:flex;flex-direction:column;align-items:center}
+.mk b{font-size:24px;line-height:1.1}
+.mk span{font-size:12px;white-space:nowrap}
+.mk.o b{color:#2E7D6E}.mk.d b{color:#C48A12}.mk.x b{color:#D2543F}
+button.mk-more{margin:0 0 6px;background:#fff;font-weight:700;padding:10px}
+.prog.busy::before{content:"";display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:3px solid var(--sky);border-top-color:transparent;border-radius:50%;animation:xspin 1s linear infinite}
+@keyframes xspin{to{transform:rotate(360deg)}}

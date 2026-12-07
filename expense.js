@@ -1,4 +1,4 @@
-// 経費アプリ 第3版（顧問先の画面）。入口は、質問アプリと同じ（同じURLの合言葉・同じ番号）。
+// 経費アプリ 第4版（顧問先の画面）。入口は、質問アプリと同じ（同じURLの合言葉・同じ番号）。
 // 決まり：入力された文字・サーバーから来た文字は、すべて textContent で入れる（innerHTML は使わない）。
 // 顧問先に見せる案内の文は、このファイルに置かない（ログインのあとに、サーバーから届く）。
 (function () {
@@ -106,7 +106,7 @@
       set ? null : el('button', { class: 'link', text: '番号を忘れたとき', on: { click: forgot } })])]);
   }
 
-  // ───── 写真を小さくする（送る前に、長い辺を2000pxまで。一覧用は320px） ─────
+  // ───── 写真を小さくする（送る前に、長い辺を1568pxまで。AIが見る大きさと同じなので、読み取りは変わらず、送る量が減る。一覧用は320px） ─────
   function shrink(img, w, h, max, q) {
     var k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
@@ -115,7 +115,7 @@
   }
   function prep(file) {
     if (window.X_PREP) return window.X_PREP(file);   // 試験用
-    function out(img, w, h) { return { data: shrink(img, w, h, 2000, 0.82), small: shrink(img, w, h, 320, 0.7) }; }
+    function out(img, w, h) { return { data: shrink(img, w, h, 1568, 0.82), small: shrink(img, w, h, 320, 0.7) }; }
     if (window.createImageBitmap) {
       return window.createImageBitmap(file, { imageOrientation: 'from-image' }).then(function (b) {
         try { return out(b, b.width, b.height); } finally { if (b.close) b.close(); }
@@ -134,19 +134,27 @@
 
   // ───── 送る・読む（画面は止めない。上の帯に、いま何をしているかを出す） ─────
   var work = { sending: 0, total: 0, reading: false, rest: false, note: '' }, afterRead = null;
+  var tick = null, t0 = 0;
+  function secs() { return t0 ? '　' + Math.max(1, Math.round((Date.now() - t0) / 1000)) + '秒' : ''; }
   function progText() {
     var waits = data ? data.items.filter(function (i) { return i.state === 'wait'; }).length : 0;
+    if (work.sending && sendOne && work.total === 1) return '読み取っています' + secs();
     if (work.sending) return '写真を送っています（' + (work.total - work.sending + 1) + '／' + work.total + '枚目）　このまま、お待ちください';
-    if (work.reading && waits) return '読み取っています（残り ' + waits + '枚）';
+    if (work.reading && waits) return '読み取っています（残り ' + waits + '枚）' + secs();
     return work.note;
   }
-  function prog() { var p = document.getElementById('prog'); if (p) { var t = progText(); p.textContent = t; p.hidden = !t; } }
+  function prog() {
+    var p = document.getElementById('prog'), busy = work.sending > 0 || work.reading;
+    if (busy && !tick) { t0 = Date.now(); tick = setInterval(prog, 1000); }
+    if (!busy && tick) { clearInterval(tick); tick = null; t0 = 0; }
+    if (p) { var t = progText(); p.textContent = t; p.hidden = !t; p.className = 'prog' + (busy ? ' busy' : ''); }
+  }
   function put(item) {   // 一覧の中の1枚を差し替える（無ければ先頭に足す）
     var i = data.items.findIndex(function (x) { return x.id === item.id; });
     if (i >= 0) data.items[i] = item; else data.items.unshift(item);
   }
   function redraw() { if (document.getElementById('list')) home(true, true); else prog(); }
-  var sendQ = [], sendBad = 0, sendLast = '', sendOne = false;
+  var sendQ = [], sendBad = 0, sendLast = '', sendOne = false, sendItem = null;
   function sendFiles(files, single) {
     files = Array.prototype.slice.call(files || []).filter(function (f) { return /^image\//.test(f.type || 'image/'); });
     if (!files.length) return;
@@ -162,11 +170,19 @@
       work.sending = 0; work.total = 0;
       if (sendBad) work.note = sendBad + '枚は、送れませんでした。お手数ですが、その分をもう一度えらんでください。' + (work.note ? '（' + work.note + '）' : '');
       afterRead = sendOne && sendLast && !sendBad ? sendLast : null;
+      if (afterRead && sendItem && sendItem.id === afterRead && sendItem.state !== 'wait') {   // 第4版：送ると同時に読めている → すぐ結果の画面へ
+        afterRead = null;
+        if (document.getElementById('list')) {   // 一覧の描き直しが終わってから、結果の画面を出す
+          var done = sendItem; prog();
+          setTimeout(function () { if (document.getElementById('list')) checkScreen(done); pump(); }, 0);
+          return Promise.resolve();
+        }
+      }
       redraw(); pump();
       return Promise.resolve();
     }
     return Promise.resolve().then(function () { return prep(f); }).then(function (img) {
-      return api('xUpload', { data: img.data, small: img.small }, '', true).then(function (r) { put(r.item); sendLast = r.item.id; if (img.small) thumbs[r.item.id] = 'data:image/jpeg;base64,' + img.small; });
+      return api('xUpload', { data: img.data, small: img.small, read: sendOne && !sendQ.length }, '', true).then(function (r) { put(r.item); sendLast = r.item.id; sendItem = r.item; if (img.small) thumbs[r.item.id] = 'data:image/jpeg;base64,' + img.small; });
     }).then(function () { work.sending--; redraw(); return sendNext(); }, function (e) {
       if (e.message === 'sess') { sendQ = []; work.sending = 0; work.total = 0; return; }   // 時間切れ：番号の画面へ戻っている
       sendBad++; work.note = e.shown || '写真を開けませんでした。';
@@ -203,6 +219,36 @@
       });
       loadThumbs();
     }).catch(function () {});
+  }
+
+  // ───── 絵（言葉は入れない。言葉はサーバーから届く） ─────
+  var ICON = {
+    one: '<rect x="9" y="4" width="14" height="24" rx="2"/><path d="M13 10h6M13 15h6M13 20h4"/>',
+    card: '<rect x="4" y="8" width="24" height="16" rx="2.5"/><path d="M4 13h24M8 19h6"/>',
+    keep: '<path d="M5 12h22v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M11 12V5h10v7M14 8h4M13 19h6"/>',
+    wait: '<path d="M10 4h12M10 28h12M11 4c0 7 10 7 10 12s-10 5-10 12M21 4c0 7-10 7-10 12s10 5 10 12"/>',
+    pen: '<path d="M6 26l2-7L21 6l5 5L13 24z"/><path d="M18 9l5 5"/>',
+    eye: '<path d="M3 16s5-8 13-8 13 8 13 8-5 8-13 8S3 16 3 16z"/><circle cx="16" cy="16" r="3.5"/>',
+    ok: '<circle cx="16" cy="16" r="12"/><path d="M10 16l4.5 4.5L22 12"/>'
+  };
+  function icon(name) {   // 決まった絵だけを入れる（サーバーから来た文字は入れない）
+    var sp = el('span', { class: 'xico' });
+    sp.innerHTML = '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[name] || '') + '</svg>';
+    return sp;
+  }
+  function tipsRow(tips) {   // 撮り方の図：絵＋○×＋短い言葉（3つまで）
+    if (!Array.isArray(tips) || !tips.length) return null;
+    return el('div', { class: 'tips' }, tips.slice(0, 3).map(function (t) {
+      var bad = t.mark === 'x';
+      return el('div', { class: 'tip' + (bad ? ' ng' : '') }, [el('span', { class: 'tipico' }, [icon(ICON[t.icon] ? t.icon : 'one'), el('i', { text: bad ? '×' : '○' })]), el('span', { class: 'tiptext', text: String(t.text || '') })]);
+    }));
+  }
+  function markCard(mk, g, old) {   // 経費になるかどうか：記号でひと目。くわしくは、質問アプリと同じ図解へ
+    if (!mk || !mk.title) return old && old.title ? el('div', { class: 'note' }, [el('p', { text: old.title, style: 'font-weight:700' })]) : null;
+    var kids = [el('p', { class: 'mk-title', text: mk.title }),
+      el('div', { class: 'mk-row' }, (mk.marks || []).slice(0, 3).map(function (m) { return el('div', { class: 'mk ' + (['o', 'd', 'x'].indexOf(m[0]) >= 0 ? m[0] : 'd') }, [el('b', { text: String(m[1] || '') }), el('span', { text: String(m[2] || '') })]); }))];
+    if (g && g.guide && window.QGuide) kids.push(el('button', { class: 'soft mk-more', type: 'button', text: (mk.button || '') + ' ›', on: { click: function () { window.QGuide.open(g); } } }));
+    return el('div', { class: 'note mkcard' }, kids);
   }
 
   // ───── はじめの画面（撮る・経費帳） ─────
@@ -268,22 +314,22 @@
         return kids.concat(items.map(row));
       }, []));
       if (!shown.length) list.appendChild(el('p', { class: 'sub', text: r.items.length ? '表示するものがありません。' : 'まだ、レシートがありません。上の「レシートを撮る」から始めてください。' }));
-      function tile(key, label) {
-        return el('button', { type: 'button', class: 'tile' + (filter === key ? ' on' : '') + (key === 'ask' && count.ask ? ' hot' : ''), on: { click: function () { filter = filter === key ? '' : key; home(true, true); } } },
-          [el('b', { text: String(count[key]) }), el('span', { text: label })]);
+      function tile(key, label, ic) {   // 第4版：説明の文は置かない。絵と言葉で分かるようにし、えらんでいる枠には「× 解除」を出す
+        var on = filter === key;
+        return el('button', { type: 'button', class: 'tile' + (on ? ' on' : '') + (filter && !on ? ' dim' : '') + (key === 'ask' && count.ask ? ' hot' : ''), 'aria-pressed': on ? 'true' : 'false', on: { click: function () { filter = on ? '' : key; home(true, true); } } },
+          [icon(ic), el('b', { text: String(count[key]) }), el('span', { text: on ? '× 解除' : label })]);
       }
       var n = r.notice;
       var yearSel = el('select', { on: { change: function () { year = yearSel.value; thumbs = {}; filter = ''; home(); } } }, r.years.map(function (y) { return el('option', { value: y, text: y + '年のレシート' }); }));
       yearSel.value = r.year;
       show([
-        card([picker('レシートを撮る'), picker('写真をまとめて選ぶ', 'soft', true)].concat((tx.shoot || []).map(function (t) { return el('p', { class: 'sub hint', text: t }); }))),
+        card([picker('レシートを撮る'), picker('写真をまとめて選ぶ', 'soft', true), tipsRow(r.tips)]),
         el('p', { class: 'prog', id: 'prog', hidden: '' })].concat(newsCards).concat([
         el('div', { class: 'sum' }, [
           el('div', {}, [el('b', { text: thisMonth.length + '枚' }), el('span', { text: Number(ym.slice(5)) + '月のレシート' })]),
           el('div', {}, [el('b', { text: yen(thisMonth.filter(inSum).reduce(function (s, i) { return s + i.amount; }, 0)) || '0円' }), el('span', { text: Number(ym.slice(5)) + '月の合計' })])]),
-        el('div', { class: 'tiles' }, [tile('wait', '読み取り中'), tile('ask', '入力のお願い'), tile('read', '確認中'), tile('done', '確認済み')]),
-        el('p', { class: 'sub', text: filter ? '上の枠をもう一度押すと、全部が出ます。' : '枠を押すと、その状態のレシートだけが出ます。赤い枠は、入力のお願いがあるものです。' }),
-        n && n.title ? el('div', { class: 'note' }, [el('p', { text: n.title, style: 'font-weight:700' })].concat((n.lines || []).map(function (t) { return el('p', { text: t }); }))) : null,
+        el('div', { class: 'tiles' }, [tile('wait', '読み取り中', 'wait'), tile('ask', '入力が必要', 'pen'), tile('read', '確認中', 'eye'), tile('done', '確認済み', 'ok')]),
+        markCard(r.mark, r.guide, n),
         yearSel, list]), stay);
       prog(); loadThumbs(); pump();
     }).catch(function (e) { if (e.message !== 'sess') show([card([el('p', { class: 'warn', text: e.shown || '開けませんでした。' }), el('button', { text: 'もう一度', on: { click: function () { home(); } } })])]); });
