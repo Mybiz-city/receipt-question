@@ -1,4 +1,5 @@
 // 顧問先への質問アプリ 第1版（事務所の画面）。文字はすべて textContent で入れる。
+// 第26版：作業日ごとに「お答えがないときの処理」と期限をセット → プレビュー → 送る。最後の知らせの文を一覧に出す
 (function () {
   'use strict';
   var API = window.Q_API || '', sess = '', main = document.getElementById('main');
@@ -36,6 +37,8 @@
       });
   }
   function day(s) { return (s || '').slice(0, 10); }
+  function ymd(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[1] + '年' + Number(m[2]) + '月' + Number(m[3]) + '日' : ''; }
+  function jday(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? Number(m[2]) + '月' + Number(m[3]) + '日' : ''; }   // 顧問先の画面と同じ形
 
   function login(note) {
     var pw = el('input', { type: 'password', autocomplete: 'off' }), totp = el('input', { type: 'text', inputmode: 'numeric', maxlength: '10', autocomplete: 'off' });
@@ -66,8 +69,12 @@
       }
       var rows = r.clients.map(function (c) {
         var state = !c.issued ? 'URLなし' : c.forgot ? '番号の決め直しの依頼あり（' + c.forgot.slice(5, 16).replace('T', ' ') + '）' : c.stopped ? '停止中（番号ちがい10回）' : c.expires < r.today ? 'URLの期限切れ' : !c.hasPin ? '番号を決める前' : '利用中';
+        var sends = (c.sends || []).filter(function (x) { return !x.settled; }).map(function (x) {
+          return el('div', {}, [document.createTextNode(x.wd + '分　期限 ' + x.due + '　残り ' + x.left + '件'),
+            x.lastText ? el('button', { class: 'small', text: '最後の知らせをコピー', on: { click: function (ev) { copy(x.lastText, ev.currentTarget, '最後の知らせをコピー'); } } }) : null]);
+        });
         return el('tr', {}, [
-          el('td', { text: c.name }), el('td', { text: state }), el('td', { text: c.expires }),
+          el('td', { text: c.name }), el('td', { text: state }), el('td', { text: c.expires }), el('td', {}, sends.length ? sends : [document.createTextNode('—')]),
           el('td', {}, [
             el('button', { class: 'small', text: c.issued ? 'URLを作り直す' : 'URLを作る', on: { click: act('oIssue', { code: c.code }, function (x) {
               list({ text: c.name + ' のURLを作りました（期限 ' + x.expires + '）。古いURLは使えなくなりました。' }, x.url, false, x.message); }) } }),
@@ -94,13 +101,13 @@
       show([m, urlBox, el('div', { class: 'card' }, [el('h1', { text: '顧問先の一覧' }),
         r.needTotp ? el('label', { text: '前に6桁を入れてから60分たちました。URLを作る・番号を消すときは、認証アプリのいまの6桁を入れてから押します' }) : el('p', { class: 'sub', text: '6桁は、ログインから60分は入れなくて大丈夫です。' }),
         r.needTotp ? code6 : null,
-        el('table', {}, [el('tr', {}, ['顧問先', '状態', 'URLの期限', '操作'].map(function (h) { return el('th', { text: h }); }))].concat(rows))])]);
+        el('table', {}, [el('tr', {}, ['顧問先', '状態', 'URLの期限', '答え待ちの質問', '操作'].map(function (h) { return el('th', { text: h }); }))].concat(rows))])]);
     }).catch(function () {});
   }
 
-  function status(code) {
+  function status(code, sent) {   // sent：送った直後の結果（送る文を上に出す）
     api('oStatus', { code: code }).then(function (r) {
-      var code6 = el('input', { type: 'text', inputmode: 'numeric', maxlength: '10', autocomplete: 'off', placeholder: 'いまの6桁（送信済みを戻すとき）' });
+      var code6 = el('input', { type: 'text', inputmode: 'numeric', maxlength: '10', autocomplete: 'off', placeholder: '認証アプリの6桁' });
       var m = el('p', { class: 'warn', hidden: '' }), need = !lastList || lastList.needTotp;
       function reopen(wd) {
         return el('button', { class: 'small soft', text: '直せる状態に戻す', on: { click: function () {
@@ -109,19 +116,17 @@
             .catch(function (e) { if (e.message !== 'sess') { m.textContent = e.message; m.hidden = false; } });
         } } });
       }
-      var kids = [el('button', { class: 'small soft', text: '一覧へ戻る', on: { click: function () { list(null, null, true); } } }), el('h1', { text: r.name }), m, code6];
+      var kids = [el('button', { class: 'small soft', text: '一覧へ戻る', on: { click: function () { list(null, null, true); } } }), el('h1', { text: r.name }), m,
+        need ? el('label', { text: 'ログインから60分たちました。質問を送る・送信済みを戻すときは、認証アプリのいまの6桁を入れてください' }) : null, need ? code6 : null];
       if (!r.works.length) kids.push(el('p', { class: 'sub', text: '領収書の質問は、まだありません（ReceiptScan で保留にして出力すると出ます）。' }));
-      r.works.forEach(function (w) {
-        kids.push(el('div', { class: 'card' }, [
-          el('h2', { text: '作業日 ' + w.workdate + '　期限 ' + w.limit + '　' + (w.submitted ? '送信済み ' + day(w.submitted) : '未送信') }),
-          el('table', {}, [el('tr', {}, ['番号', '読めた内容', '質問', '事業の割合', 'お答え・メモ'].map(function (h) { return el('th', { text: h }); }))]
-            .concat(w.items.map(function (it) {
-              var a = it.answer;
-              return el('tr', {}, [el('td', { text: String(it.seq) }), el('td', { text: [it.date, it.payee, it.amount].filter(function (v) { return v !== '' && v != null; }).join(' ') }),
-                el('td', { text: it.question }), el('td', { text: !a ? '（まだ）' : a.percent == null ? '（名前のみ）' : a.percent + '％' }),
-                el('td', { text: !a ? '' : a.skipped ? '（お答えなし。100％経費とだけ意思表示）' : [a.what, a.memo].filter(Boolean).join(' ／ ') })]);
-            }))), w.submitted ? reopen(w.workdate) : null]));
-      });
+      if (sent) {
+        var sta = el('textarea', { readonly: '', rows: '8' }); sta.value = sent.message;
+        kids.push(el('div', { class: 'card' }, [el('p', { class: 'done', text: '送りました（' + sent.n + '件、期限 ' + jday(sent.due) + '）。顧問先のページに出ています。' + (sent.registered ? '' : 'この顧問先は、まだURLを作っていません。一覧で「URLを作る」を押してください。') }),
+          el('h2', { text: '知らせの文（公式LINEの自動送信につなぐまでは、貼って送ります）' }), sta,
+          el('button', { class: 'small', text: '文をコピー', on: { click: function (ev) { sta.select(); copy(sent.message, ev.currentTarget, '文をコピー'); } } })]));
+      }
+      var cards = r.works.map(function (w) { return workCard(r, w, reopen); });
+      cards.forEach(function (c) { kids.push(c); });
       var rt = r.ratio;
       if (rt && (rt.history || []).length > 1) kids.push(el('p', { class: 'warn', text: '割合の送り直しが ' + (rt.history.length - 1) + '回 あります。いつからの内容か：'
         + rt.history.map(function (h) { return h.from === 'start' ? '年度のはじめから' : h.from + ' から'; }).join(' → ') + '（下の表は最新の内容。前の内容は回答のファイルの history にあります）' }));
@@ -134,15 +139,113 @@
             + (g.basis !== '広さ（面積）' ? '控除の判定は床面積です。床面積での割合を確認してください。' : '') }));
       });
       kids.push(el('div', { class: 'card' }, [
-        el('h2', { text: r.year + '年分　事業で使っている割合　' + (rt && rt.submitted ? '送信済み ' + day(rt.submitted) : rt ? '途中' : 'まだ') }),
+        el('h2', { text: r.year + '年分　事業供用割合　' + (rt && rt.submitted ? '回答済み ' + day(rt.submitted) : rt ? '回答中' : '未回答') }),
         rt ? el('table', {}, [el('tr', {}, ['項目', '割合', '決め方', '個別に変えた理由'].map(function (h) { return el('th', { text: h }); }))]
           .concat(r.items.map(function (name) {
             var a = rt.rows[name];
             return el('tr', {}, [el('td', { text: name }), el('td', { text: a ? a.percent + '％' : '（まだ）' }), el('td', { text: a ? a.basis : '' }), el('td', { text: a ? a.memo : '' })]);
           }))) : null, rt && rt.submitted ? reopen('ratio') : null]));
+      var open = cards.filter(function (c) { return !c.locked; });
+      if (open.length) kids.push(sendBox(r, open, code, code6, need, m, !r.corp && !(rt && rt.submitted)));
       kids.push(el('p', { class: 'sub', text: '回答は、顧問先のフォルダの 出力／回答 に保存されています。' }));
       show(kids);
     }).catch(function () {});
+  }
+
+  // 第26版：作業日ごとのカード。お答えがないときの処理と期限をセットして、プレビューしてから送る
+  function fbLabel(a) { return a.fb === '割合' ? '割合 ' + a.percent + '％' : a.fb; }
+  function workCard(r, w, reopen) {   // 作業日ごとの表。送るボタンは、ページのいちばん下（事業供用割合の下）にまとめる
+    var locked = !!w.submitted, sels = {};
+    var rows = w.items.map(function (it) {
+      var sel = el('select', {}), pct = el('input', { type: 'number', min: '0', max: '100', step: '5', style: 'width:5em' });
+      r.fbs.forEach(function (f) { var o = el('option', { value: f, text: f === '私用' && r.corp ? '私用（役員の負担）' : f }); if (f === it.fb) o.selected = true; sel.appendChild(o); });
+      pct.value = it.pct == null ? 50 : it.pct; pct.hidden = it.fb !== '割合';
+      sel.addEventListener('change', function () { pct.hidden = sel.value !== '割合'; });
+      if (locked) { sel.disabled = true; pct.disabled = true; }
+      var ask = el('input', { type: 'checkbox', 'aria-label': '顧問先へ質問' }); ask.checked = it.ask !== false; if (locked || w.status === 'sent') ask.disabled = true;
+      sels[it.seq] = { sel: sel, pct: pct, ask: ask };
+      var a = it.answer;
+      return el('tr', { class: it.ng ? 'ng' : it.high ? 'hi' : '' }, [el('td', { class: 'nw ck' }, [ask]), el('td', { class: 'nw', text: String(it.seq) }),
+        el('td', {}, [el('div', { class: 'nw', text: it.date ? it.date.replace(/-/g, '/') : '（日付なし）' }),
+          el('div', {}, [it.payee, it.content, it.amount == null ? '' : Number(it.amount).toLocaleString('ja-JP') + '円'].filter(Boolean).map(function (t) { return el('span', { class: 'nw', text: t + '　' }); }))]),
+        el('td', { class: 'ronten' }, it.high || it.ng ? [it.high ? el('div', {}, [el('span', { class: 'tag hi', text: '1万円超' })]) : null, it.ng ? el('div', {}, [el('span', { class: 'tag ng', text: 'プライベート確認' })]) : null] : [document.createTextNode('—')]),
+        el('td', { class: 'nw', text: it.kind || '（分類なし）' }),
+        el('td', { text: it.question }), el('td', {}, [sel, pct]),
+        el('td', { class: 'nw', text: !a ? '（まだ）' : a.delegated ? '任せたい（' + fbLabel(a) + '）' : a.auto ? '期限切れ（' + fbLabel(a) + '）' : (a.percent == null ? '' : a.percent + '％ ') + (a.skipped ? '（お答えなし）' : [a.what, a.memo].filter(Boolean).join(' ／ ')) })]);
+    });
+    var state = w.settled ? '期限切れで確定 ' + day(w.settled) : w.submitted ? '回答済み ' + day(w.submitted) : w.status === 'sent' ? '答え待ち（期限 ' + jday(w.limit) + '）' : '下書き（まだ送っていません）';
+    var card = el('div', { class: 'card' }, [
+      el('h2', { text: 'スキャン作業日：' + ymd(w.workdate) + '　' + state }),
+      el('table', {}, [el('tr', {}, ['顧問先へ質問', '番号', 'レシート情報', '論点', '分類', '質問', '回答期限切れの処理', 'お答え'].map(function (h) { return el('th', { text: h }); }))].concat(rows)),
+      w.lastText && !locked ? el('div', {}, [el('p', { class: 'sub', text: '最後の知らせの文（期限の2日前に用意しました）' }),
+        el('button', { class: 'small', text: '最後の知らせをコピー', on: { click: function (ev) { copy(w.lastText, ev.currentTarget, '最後の知らせをコピー'); } } })]) : null,
+      w.submitted ? reopen(w.workdate) : null]);
+    card.locked = locked; card.w = w;
+    card.picked = function () {
+      var items = {};
+      Object.keys(sels).forEach(function (k) { items[k] = { fb: sels[k].sel.value, pct: sels[k].sel.value === '割合' ? Number(sels[k].pct.value) : null, ask: sels[k].ask.checked }; });
+      return items;
+    };
+    return card;
+  }
+  function fbLabel(a) { return a.fb === '割合' ? '割合 ' + a.percent + '％' : a.fb; }
+  // ページのいちばん下：期限と、保存・プレビュー・セットして送る（まだ確定していない作業日を、事業供用割合とあわせて1回で送る）
+  function sendBox(r, cards, code, code6, need, m, ratioOpen) {
+    var first = cards[0].w, out = el('div', {});
+    var due = el('input', { type: 'text', inputmode: 'numeric', placeholder: '例：2026/09/17', maxlength: '10', class: 'due' }); due.value = (first.limit || r.due || '').replace(/-/g, '/');
+    function dueIso() { var dm = /^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/.exec(due.value.trim()); return dm ? dm[1] + '-' + ('0' + dm[2]).slice(-2) + '-' + ('0' + dm[3]).slice(-2) : due.value.trim(); }
+    function err(e) { if (e.message !== 'sess') { m.textContent = e.message; m.hidden = false; window.scrollTo(0, 0); } }
+    function save() {
+      m.hidden = true;
+      return cards.reduce(function (p, c) { return p.then(function () { return api('oSet', { code: code, wd: c.w.workdate, due: dueIso(), items: c.picked() }); }); }, Promise.resolve());
+    }
+    function preview() {
+      save().then(function () { return api('oStatus', { code: code }); }).then(function (r2) {
+        var wds = cards.map(function (c) { return c.w.workdate; }), shown = [];
+        r2.works.forEach(function (w2) { if (wds.indexOf(w2.workdate) >= 0) w2.items.forEach(function (it) { if (it.ask !== false) shown.push([w2, it]); }); });
+        out.textContent = '';
+        if (!shown.length) { out.appendChild(el('p', { class: 'warn', text: '「顧問先へ質問」に印の付いたものがありません。' })); return; }
+        out.appendChild(el('h2', { text: 'プレビュー（顧問先のスマホで見える形）　' + shown.length + '件' }));
+        out.appendChild(el('div', { class: 'phone' }, shown.map(function (p) { return phoneCard(p[0], p[1], r2.corp || r.corp); })));
+      }).catch(err);
+    }
+    function send() {
+      if (need && !code6.value) { m.textContent = '送る前に、上の欄へ認証アプリのいまの6桁を入れてください。'; m.hidden = false; window.scrollTo(0, 0); return; }
+      save().then(function () { return api('oSend', { code: code, wds: cards.map(function (c) { return c.w.workdate; }), due: dueIso(), totp: code6.value }); })
+        .then(function (x) { status(code, x); }).catch(err);
+    }
+    return el('div', { class: 'card sendbox' }, [
+      el('h2', { text: '顧問先へ送る' }),
+      el('p', { class: 'sub', text: '上の表で「顧問先へ質問」に印を付けたものを、まとめて1回で送ります。' + (ratioOpen ? '事業供用割合が未回答なので、送る文に「事業で使っている割合もお答え下さい」が入ります。' : '') }),
+      el('label', { text: '回答の期限（年/月/日）' }), due,
+      el('div', {}, [
+        el('button', { class: 'small soft', text: '保存', on: { click: function () { save().then(function () { m.className = 'done'; m.textContent = '保存しました。'; m.hidden = false; setTimeout(function () { m.className = 'warn'; }, 0); }).catch(err); } } }),
+        el('button', { class: 'small soft', text: 'プレビュー', on: { click: preview } }),
+        el('button', { class: 'small', text: cards.some(function (c) { return c.w.status === 'sent'; }) ? '直した内容で送り直す' : 'セットして送る', on: { click: send } })]),
+      out]);
+  }
+  // 任せたい・期限切れのときの内訳（事業経費とプライベートの金額）
+  function fbSplit(it) {
+    if (it.fbPct == null || it.amount == null || isNaN(Number(it.amount))) return null;
+    var amt = Number(it.amount), biz = Math.round(amt * it.fbPct / 100), yen = function (n) { return n.toLocaleString('ja-JP') + '円'; };
+    return el('div', { class: 'split' }, [
+      el('span', { text: it.fbPct + '％' }), el('span', { class: 'yen', text: yen(biz) }), el('span', { text: '事業経費' }),
+      el('span', { text: (100 - it.fbPct) + '％' }), el('span', { class: 'yen', text: yen(amt - biz) }), el('span', { text: 'プライベート' })]);
+  }
+  // 顧問先の1枚の画面と同じ並び（app.js の receipt と合わせる）
+  function phoneCard(w2, it, corp) {
+    return el('div', { class: 'card' }, [
+      el('p', { class: 'rinfo', text: [jday(it.date), it.payee, it.content, it.amount == null ? '' : Number(it.amount).toLocaleString('ja-JP') + '円'].filter(Boolean).join('　') }),
+      el('p', { class: 'q', text: it.question }),
+      el('div', { class: 'mode' }, [el('span', { class: 'pick on', text: '自分で回答' }), el('span', { class: 'pick', text: '任せたい' })]),
+      corp ? el('div', { class: 'ans' }, [el('p', { class: 'ansh' }, [el('span', { class: 'no', text: '1' }), document.createTextNode('お相手のお名前（会社名）と、目的')]), el('div', { class: 'fake', text: '（ここに書いてもらう）' })])
+        : el('div', {}, [
+          el('div', { class: 'ans' }, [el('p', { class: 'ansh' }, [el('span', { class: 'no', text: '1' }), document.createTextNode(it.choices.length ? 'あてはまるものを押してください' : 'お答えを書いてください')]),
+            it.choices.length ? el('div', { class: 'choices' }, it.choices.concat(['その他']).map(function (n) { return el('span', { class: 'pick', text: n }); })) : el('div', { class: 'fake', text: '（ここに書いてもらう）' })]),
+          el('div', { class: 'ans' }, [el('p', { class: 'ansh' }, [el('span', { class: 'no', text: '2' }), document.createTextNode('事業で使った割合　100％')]), el('div', { class: 'fakebar' })])]),
+      it.ex && it.ex.length ? el('div', { class: 'ex' }, it.ex.map(function (x, k) {
+        return el('div', {}, [el('span', { class: 'exh', text: 'よくある考え方 ' + (k ? 'B' : 'A') }), el('p', { text: x.case }), el('p', { class: 'exa', text: '→ ' + x.answer })]); })) : null,
+      el('div', { class: 'fbbox' }, [el('p', { class: 'fbt', text: '任せたい・回答期限切れ（' + jday(w2.limit) + '）：' + it.fbText }), fbSplit(it)])]);
   }
 
   if (!API) show([el('div', { class: 'card' }, [el('p', { text: '準備中です（config.js に GAS のURLを入れてください）。' })])]);

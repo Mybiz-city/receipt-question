@@ -146,3 +146,93 @@ label.check input{width:22px;height:22px;flex:none;margin:0}
 .keep{margin:14px 0 0;padding:12px 14px;border:1px solid #E6C56B;background:#FFF8E1;border-radius:12px;font-size:15px;line-height:1.7}
 .keep p{margin:0}
 .keep .keeph{font-weight:700;margin-bottom:2px}
+
+/* 第26版：期限・お答えがないとき・よくある考え方A／B */
+.hint{margin:4px 0 10px}
+.fbt{margin:8px 0 4px;color:var(--sub);font-size:13px}
+.ex{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ex>div{border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.5}
+.ex p{margin:2px 0 0}
+.ex .exa{color:var(--text)}
+.ex>div{background:#F3F5F5}
+.exh{font-weight:700;color:var(--sub)}
+@media(max-width:360px){.ex{grid-template-columns:1fr}}
+/* 第26版：事務所の画面 */
+tr.hi td{background:#FFF6E0}
+tr.ng td{background:#FCEBE8}
+.tag{display:inline-block;border-radius:6px;padding:0 6px;font-size:12px;font-weight:700;margin-right:4px;white-space:nowrap}
+.tag.hi{background:#F5C451;color:#5A4300}.tag.ng{background:#E8897B;color:#fff}
+.phone{max-width:380px;margin:0 auto;border:8px solid #33423F;border-radius:28px;padding:12px;background:var(--bg)}
+td select,td input{margin:0;font-size:14px;padding:6px}
+body.office th,body.office td.nw{white-space:nowrap}
+input.due{max-width:12em}
+td.ck{text-align:center}td.ck input{width:22px;height:22px;margin:4px 0}
+.tag{margin-left:6px}
+/* 第26版（2026-12-07 の直し）：顧問先の目線。目立たせるのは、日付・店名・金額と質問 */
+.rinfo{font-size:18px;font-weight:700;line-height:1.45;margin:0 0 6px;color:var(--text)}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.mode button.pick,.mode .pick{margin:0;text-align:center;display:block;border:2px solid var(--line);border-radius:14px;padding:10px;background:#fff}
+.mode .pick.on{border-color:var(--mint);background:var(--mint-soft);font-weight:700}
+.ex{margin:10px 0 0}
+.guide.faq{overflow-y:auto}
+.fq{max-width:760px;margin:0 auto;padding:0 6px 40px;background:#fff;border-radius:12px}
+.fq h1{font-size:22px;margin:12px 0 6px}.fq h2{font-size:18px;margin:18px 0 6px;color:#00806C}.fq h3{font-size:16px;margin:12px 0 4px}
+.fq p{margin:4px 0}.fq-b{font-weight:700}
+.fq-item{border-top:1px solid var(--line);padding:8px 0}.fq-h{font-weight:700}
+.fq-v{display:inline-block;border-radius:6px;padding:0 8px;font-size:12px;font-weight:700;color:#fff;margin-bottom:2px}
+.fq-v.o{background:#00806C}.fq-v.x{background:#B5482F}.fq-v.d{background:#C48A00}
+.fq-scroll{overflow-x:auto}.fq-t{font-size:13px;min-width:420px}
+td.ronten{white-space:nowrap}td.ronten .tag{margin:0 0 4px}
+/* 第26版：答えの欄（1 押して選ぶ → 2 割合） */
+.ans{border:2px solid var(--mint);border-radius:14px;padding:10px 12px;margin:10px 0;background:#fff}
+.ansh{font-weight:700;margin:0 0 8px;display:flex;align-items:center;gap:6px;color:var(--text)}
+.ansh .no{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--mint);color:#fff;font-size:13px;flex:none}
+.choices{display:grid;gap:8px}
+.choices .pick{margin:0;display:block;width:100%;border:2px solid var(--line);border-radius:12px;padding:12px;background:#fff;text-align:left;font-size:16px}
+.choices .pick.on{border-color:var(--mint);background:var(--mint-soft);font-weight:700}
+.choices .pick.on::before{content:"✓ ";color:var(--mint)}
+.ans input[type=text]{margin-top:8px}
+.phone .ans .pick{cursor:default}
+.fake{border:1px dashed var(--line);border-radius:10px;padding:10px;color:var(--sub);font-size:13px}
+.fakebar{height:6px;border-radius:3px;background:var(--mint);margin:6px 0 4px}
+body.office span.nw{white-space:nowrap;display:inline-block}
+/* 任せたい・期限切れのときの内訳 */
+.fbbox{margin:6px 0}
+.fbbox .fbt{margin:0 0 4px}
+.split{display:grid;grid-template-columns:auto auto 1fr;gap:2px 14px;font-size:13px;color:var(--sub);padding:6px 10px;border-radius:10px;background:#f6f8f7}
+.split .yen{text-align:right}
+/* よくある質問：図解 */
+.ico{display:inline-flex;width:28px;height:28px;flex:none}.ico svg{width:100%;height:100%}
+.fq{padding:4px 12px 40px}
+.fq-lead{color:var(--sub);font-size:13px}
+.fq-flow{display:grid;grid-template-columns:auto auto 1fr;gap:6px;align-items:center;background:#f6f8f7;border-radius:12px;padding:10px}
+.fq-node{display:flex;flex-direction:column;align-items:center;font-size:13px;color:var(--text)}
+.fq-node .ico{color:#00806C;width:34px;height:34px}
+.fq-node.q{background:#fff;border:2px solid #00806C;border-radius:10px;padding:6px 8px;font-weight:700}
+.fq-arrow{font-size:20px;color:#00806C}
+.fq-yn{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fq-yn div{border-radius:10px;padding:6px;text-align:center;display:flex;flex-direction:column;font-size:13px}
+.fq-yn .y{background:#E3F4EF;color:#00806C}.fq-yn .n{background:#FBE7E2;color:#B5482F}
+.fq-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.fq-tile{display:flex;flex-direction:column;align-items:center;text-align:center;border-radius:12px;padding:8px 4px;font-size:12px;color:var(--sub)}
+.fq-tile .ico{width:32px;height:32px}.fq-tile b{font-size:14px;color:var(--text)}
+.fq-tile.g{background:#E3F4EF}.fq-tile.g .ico{color:#00806C}
+.fq-tile.r{background:#FBE7E2}.fq-tile.r .ico{color:#B5482F}
+.fq-tile.y{background:#FFF4D6}.fq-tile.y .ico{color:#C48A00}
+.fq-legend{display:flex;gap:14px;justify-content:center;margin:12px 0 4px;font-size:13px}
+.fq-legend span{display:flex;align-items:center;gap:4px}
+.fq-m{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;color:#fff;font-style:normal;font-weight:700;flex:none}
+.fq-m.o{background:#00806C}.fq-m.d{background:#C48A00}.fq-m.x{background:#B5482F}
+.fq-idx{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.fq-idx button{margin:0;padding:6px 2px;background:#fff;border:1px solid var(--line);border-radius:10px;color:var(--text);font-size:11px;font-weight:400;display:flex;flex-direction:column;align-items:center;gap:2px}
+.fq-idx .ico{color:#00806C}
+.fq-sec{border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 10px}
+.fq-sec>summary{display:flex;align-items:center;gap:8px;padding:10px 0;font-weight:700;font-size:16px;cursor:pointer;list-style:none}
+.fq-sec>summary::-webkit-details-marker{display:none}
+.fq-sec>summary::after{content:"＋";margin-left:auto;color:var(--sub)}.fq-sec[open]>summary::after{content:"－"}
+.fq-sec .ico.sec{color:#00806C}
+.fq-point{background:#E3F4EF;border-radius:10px;padding:8px 10px;margin:4px 0 8px;font-size:14px}
+.fq .fq-item{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--line);padding:8px 0}
+.fq-h{font-weight:700;margin:2px 0}.fq-s{font-size:13px;color:var(--text)}
+.fq-more{font-size:13px;color:var(--sub)}.fq-more summary{color:#00806C;cursor:pointer;font-size:12px;margin:2px 0}
+.fq-li{font-size:14px}

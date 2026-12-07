@@ -178,6 +178,11 @@
         if (seenNotice !== r.notice.month + r.notice.kind) { seenNotice = r.notice.month + r.notice.kind; api('noticeSeen', {}).catch(function () { seenNotice = ''; }); }
       }
       show(kids);
+      var d = !note && draftGet();   // 第26版：別のアプリから戻って読み直したときは、開いていた1枚へ
+      if (d) r.works.forEach(function (w) {
+        var i = w.submitted ? -1 : w.items.findIndex(function (x) { return x.seq === d.seq; });
+        if (w.workdate === d.wd && i >= 0) receipt(w, i);
+      });
     }).catch(function (e) { if (e.message !== 'sess') show([card([el('p', { class: 'warn', text: e.shown || '読み込めませんでした。' })])]); });
   }
   var seenNotice = '';
@@ -193,7 +198,8 @@
       } } });
       box.appendChild(b);
     });
-    box.value = function () { return value; };
+    box.value_ = function () { return value; };
+    if (!('value' in box)) box.value = box.value_;
     return box;
   }
   function percentSelect(current) {
@@ -213,11 +219,34 @@
   }
   function pctLabel(v) { v = Number(v); return v + '％' + (v === 100 ? '（全部が事業用）' : v === 0 ? '（私用・経費にしません）' : '（一部が事業用）'); }
   function answerText(a) { return [a.what, (a.memo || '').replace(/^'/, '')].filter(Boolean).join('　'); }
+  // 第26版（2026-12-07 三浦の直し）：顧問先の目線で作る。並びは
+  //   日付・店名・金額（太く大きく：これを見て思い出して判断してもらう）→ 質問 → 答え方（自分で回答／任せたい）
+  //   → よくある考え方A／B → 任せたい・回答期限切れのときの処理（小さく1行）
+  // 別のアプリ（カレンダーなど）を開いて戻っても続きから：開いている1枚と書きかけを端末に置く（DRAFT）
+  var DRAFT = 'q_draft_' + CODE;
+  function draftGet() { try { var d = JSON.parse(window.localStorage.getItem(DRAFT) || 'null'); return d && Date.now() - d.t < 6 * 3600000 ? d : null; } catch (e) { return null; } }
+  function draftSet(d) { try { d ? window.localStorage.setItem(DRAFT, JSON.stringify(Object.assign(d, { t: Date.now() }))) : window.localStorage.removeItem(DRAFT); } catch (e) { /* 置けない端末では、続きは一覧から */ } }
+  document.addEventListener('visibilitychange', function () { if (document.hidden && waiting) pump().catch(lost); });   // 別のアプリへ移る前に、ためた保存を送る
+  function rinfo(it) { return el('p', { class: 'rinfo', text: [day(it.date) || '日付なし', it.payee || '（店名は読めていません）', yen(it.amount)].filter(Boolean).join('　') }); }
+  function exBox(it) {
+    return it.ex && it.ex.length ? el('div', { class: 'ex' }, it.ex.map(function (x, k) {
+      return el('div', {}, [el('span', { class: 'exh', text: 'よくある考え方 ' + (k ? 'B' : 'A') }), el('p', { text: x.case }), el('p', { class: 'exa', text: '→ ' + x.answer })]);
+    })) : null;
+  }
+  // 任せたい・期限切れのときの内訳（事業経費とプライベートの金額）
+  function fbSplit(it) {
+    if (it.fbPct == null || it.amount == null || isNaN(Number(it.amount))) return null;
+    var amt = Number(it.amount), biz = Math.round(amt * it.fbPct / 100), yen = function (n) { return n.toLocaleString('ja-JP') + '円'; };
+    return el('div', { class: 'split' }, [
+      el('span', { text: it.fbPct + '％' }), el('span', { class: 'yen', text: yen(biz) }), el('span', { text: '事業経費' }),
+      el('span', { text: (100 - it.fbPct) + '％' }), el('span', { class: 'yen', text: yen(amt - biz) }), el('span', { text: 'プライベート' })]);
+  }
+  function fbLine(w, it) { return it.fbText ? el('div', { class: 'fbbox' }, [el('p', { class: 'fbt', text: '任せたい・回答期限切れ（' + day(w.limit) + '）：' + it.fbText }), fbSplit(it)]) : null; }
   function receipt(w, i) {
     var it = w.items[i], a = it.answer || {}, m = msgBox(), editing = !!it.answer;
+    var d = draftGet(); d = d && d.wd === w.workdate && d.seq === it.seq ? d : null;   // 書きかけ（別のアプリから戻ったとき）
     var thumb = el('button', { class: 'thumb', type: 'button', text: it.hasImage ? '読み込み中' : '画像なし' });
     if (it.hasImage) {
-      var k = w.workdate + '/' + it.seq;
       var put = function (src) {
         thumb.textContent = '';
         thumb.appendChild(el('img', { src: src, alt: '領収書の画像' }));
@@ -226,73 +255,81 @@
       };
       loadImage(w, it, true).then(put, function () { thumb.textContent = '画像なし'; });
     }
-    if (w.corp) return receiptCorp(w, i, thumb);   // 第21版：法人は、相手の名前と目的だけを書く
-    var pct = el('input', { type: 'range', min: '0', max: '100', step: '5' });
-    pct.value = a.percent == null ? 100 : a.percent;   // はじめは100％。減らすのは本人
-    var pctText = el('b', { class: 'pct', text: pctLabel(pct.value) });
-    pct.addEventListener('input', function () { pctText.textContent = pctLabel(pct.value); });
-    // 答えの選択肢は、質問ごとに付いてくる。無い質問は、文字で答える
-    var choices = it.choices || [], kind = null;
-    if (choices.length) {
-      kind = el('select');   // iPhone では、一覧から選ぶ形で出る
-      kind.appendChild(el('option', { value: '', text: 'えらんでください' }));
-      choices.concat(['その他']).forEach(function (name) { var o = el('option', { value: name, text: name }); if (name === a.what) o.selected = true; kind.appendChild(o); });
+    // 自分で回答の欄（個人：割合・答え・メモ／法人：お相手の名前と目的）
+    var pct = null, pctText = null, kind = null, memo, own;
+    if (w.corp) {
+      memo = el('input', { type: 'text', maxlength: '300', placeholder: '例：〇〇商事 山田様　新商品の打合せ' });
+      memo.value = d ? d.memo : (a.delegated ? '' : (a.memo || '').replace(/^'/, ''));
+      own = el('div', {}, [el('label', { text: 'お相手のお名前（会社名）と、目的' }), memo, el('p', { class: 'small', text: '税務調査のときに、支出の内容を説明するための記録です。' })]);
+    } else {
+      pct = el('input', { type: 'range', min: '0', max: '100', step: '5' });
+      pct.value = d ? d.pct : a.percent == null || a.delegated ? 100 : a.percent;   // はじめは100％。減らすのは本人
+      pctText = el('b', { class: 'pct', text: pctLabel(pct.value) });
+      pct.addEventListener('input', function () { pctText.textContent = pctLabel(pct.value); keep(); });
+      var choices = it.choices || [];
+      memo = el('input', { type: 'text', maxlength: '300', placeholder: choices.length ? '「その他」の内容を書いてください' : 'ここに書いてください' });
+      memo.value = d ? d.memo : (a.delegated ? '' : (a.memo || '').replace(/^'/, ''));
+      var pctBox = el('div', { class: 'ans' }, [el('p', { class: 'ansh' }, [el('span', { class: 'no', text: '2' }), document.createTextNode('事業で使った割合　'), pctText]), pct,
+        el('div', { class: 'scale' }, [el('span', { text: '0％' }), el('span', { text: '50％' }), el('span', { text: '100％' })])]);
+      var ansBox;
+      if (choices.length) {
+        // 答えは、押して選ぶボタン（その他のときだけ、書く欄が出る）
+        var picked = d ? d.what : a.delegated ? '' : (a.what || '');
+        kind = picker(choices.concat(['その他']).map(function (n) { return [n, n]; }), picked, function (v) {
+          if (/私用/.test(v)) { pct.value = 0; pctText.textContent = pctLabel(0); }   // 私用を選んだら0％（あとで動かせる）
+          memo.hidden = v !== 'その他';
+          keep();
+        });
+        kind.classList.add('choices');
+        Object.defineProperty(kind, 'value', { get: function () { return kind.value_ ? kind.value_() : ''; } });
+        memo.hidden = picked !== 'その他';
+        ansBox = el('div', { class: 'ans' }, [el('p', { class: 'ansh' }, [el('span', { class: 'no', text: '1' }), document.createTextNode('あてはまるものを押してください')]), kind, memo]);
+      } else {
+        ansBox = el('div', { class: 'ans' }, [el('p', { class: 'ansh' }, [el('span', { class: 'no', text: '1' }), document.createTextNode('お答えを書いてください')]), memo]);
+      }
+      own = el('div', {}, [ansBox, pctBox]);
     }
-    if (kind) kind.addEventListener('change', function () {   // 「（私用）」の答えを選んだら、割合を0％にする（あとで動かせる）
-      if (/私用/.test(kind.value)) { pct.value = 0; pctText.textContent = pctLabel(0); }
-    });
-    var memo = el('input', { type: 'text', maxlength: '300', placeholder: kind ? 'メモ（「その他」のときは内容を）' : 'ここに書いてください' });
-    memo.value = (a.memo || '').replace(/^'/, '');
+    memo.addEventListener('input', keep);
+    var mode = d ? d.mode : a.delegated ? 'delegate' : 'own';
+    var modeBox = picker([['own', '自分で回答'], ['delegate', '任せたい']], mode, function (v) { mode = v; own.hidden = v !== 'own'; keep(); });
+    modeBox.classList.add('mode');
+    own.hidden = mode !== 'own';
+    function keep() { draftSet({ wd: w.workdate, seq: it.seq, mode: mode, what: kind ? kind.value : '', pct: pct ? Number(pct.value) : null, memo: memo.value }); }
+    keep();   // いま開いている1枚を覚える（戻ったとき、ここから）
     function save() {
       m.hidden = true;
-      if (kind && !kind.value) { m.textContent = 'お答えをえらんでください。'; m.hidden = false; return; }
-      if (kind && kind.value === 'その他' && !memo.value.trim()) { m.textContent = '「その他」のときは、メモに内容を書いてください。'; m.hidden = false; return; }
-      if (!kind && !memo.value.trim()) { m.textContent = 'お答えを書いてください。'; m.hidden = false; return; }
-      var mine = { what: kind ? kind.value : '', percent: Number(pct.value), memo: memo.value };
-      it.answer = mine;                                         // 画面は先に進める。保存は裏で
-      later('answer', { wd: w.workdate, seq: it.seq, what: mine.what, percent: mine.percent, memo: mine.memo }, function (r) { if (it.answer === mine) it.answer = r.answer; });
+      var mine;
+      if (mode === 'delegate') {
+        mine = { what: '任せたい', memo: '', percent: null, delegated: true };
+        it.answer = mine;
+        later('answer', { wd: w.workdate, seq: it.seq, delegate: true }, function (r) { if (it.answer === mine) it.answer = r.answer; });
+      } else if (w.corp) {
+        if (!memo.value.trim()) { m.textContent = 'お相手のお名前を書いてください（担当者に任せるときは「任せたい」）。'; m.hidden = false; return; }
+        mine = { what: '', percent: null, memo: memo.value };
+        it.answer = mine;
+        later('answer', { wd: w.workdate, seq: it.seq, memo: mine.memo }, function (r) { if (it.answer === mine) it.answer = r.answer; });
+      } else {
+        if (kind && !kind.value) { m.textContent = 'お答えをえらんでください（担当者に任せるときは「任せたい」）。'; m.hidden = false; return; }
+        if (kind && kind.value === 'その他' && !memo.value.trim()) { m.textContent = '「その他」のときは、メモに内容を書いてください。'; m.hidden = false; return; }
+        if (!kind && !memo.value.trim()) { m.textContent = 'お答えを書いてください（担当者に任せるときは「任せたい」）。'; m.hidden = false; return; }
+        mine = { what: kind ? kind.value : '', percent: Number(pct.value), memo: memo.value };
+        it.answer = mine;                                         // 画面は先に進める。保存は裏で
+        later('answer', { wd: w.workdate, seq: it.seq, what: mine.what, percent: mine.percent, memo: mine.memo }, function (r) { if (it.answer === mine) it.answer = r.answer; });
+      }
+      draftSet(null);
       var next = w.items.findIndex(function (x, j) { return j > i && !x.answer; });
       editing || next < 0 ? list(w) : receipt(w, next);   // 直したときは一覧へ戻る。はじめてのときは、次のまだのものへ
     }
     show([card([
       el('p', { class: 'step', text: (i + 1) + ' / ' + w.items.length + ' 件目　お答えの期限 ' + day(w.limit) }),
-      el('div', { class: 'top' }, [thumb, el('div', {}, [
-        el('p', { class: 'sub', text: [day(it.date), it.payee, yen(it.amount)].filter(Boolean).join('　') }),
-        el('p', { class: 'q', text: it.question })])]),
+      el('div', { class: 'top' }, [thumb, el('div', {}, [rinfo(it), el('p', { class: 'q', text: it.question })])]),
       m,
-      el('label', {}, [document.createTextNode('事業で使った割合　'), pctText]), pct,
-      el('div', { class: 'scale' }, [el('span', { text: '0％' }), el('span', { text: '50％' }), el('span', { text: '100％' })]),
-      el('label', { text: '上の質問へのお答え' }), kind, memo,
+      modeBox, own,
+      exBox(it),
+      fbLine(w, it),
       chieLink(it, m),
       el('div', { class: 'row' }, [
-        el('button', { class: 'soft back', text: '一覧へ', on: { click: function () { list(w); } } }),
-        el('button', { text: editing ? '保存する' : '保存して次へ', on: { click: save } })])
-    ])]);
-  }
-  function receiptCorp(w, i, thumb) {
-    var it = w.items[i], a = it.answer || {}, m = msgBox(), editing = !!it.answer;
-    var memo = el('input', { type: 'text', maxlength: '300', placeholder: '例：〇〇商事 山田様　新商品の打合せ' });
-    memo.value = (a.memo || '').replace(/^'/, '');
-    function save() {
-      m.hidden = true;
-      if (!memo.value.trim()) { m.textContent = 'お相手のお名前を書いてください。'; m.hidden = false; return; }
-      var mine = { what: '', percent: null, memo: memo.value };
-      it.answer = mine;
-      later('answer', { wd: w.workdate, seq: it.seq, memo: mine.memo }, function (r) { if (it.answer === mine) it.answer = r.answer; });
-      var next = w.items.findIndex(function (x, j) { return j > i && !x.answer; });
-      editing || next < 0 ? list(w) : receipt(w, next);
-    }
-    show([card([
-      el('p', { class: 'step', text: (i + 1) + ' / ' + w.items.length + ' 件目　お答えの期限 ' + day(w.limit) }),
-      el('div', { class: 'top' }, [thumb, el('div', {}, [
-        el('p', { class: 'sub', text: [day(it.date), it.payee, yen(it.amount)].filter(Boolean).join('　') }),
-        el('p', { class: 'q', text: it.question })])]),
-      m,
-      el('label', { text: 'お相手のお名前（会社名）と、目的' }), memo,
-      el('p', { class: 'small', text: '税務調査のときに、支出の内容を説明するための記録です。' }),
-      chieLink(it, m),
-      el('div', { class: 'row' }, [
-        el('button', { class: 'soft back', text: '一覧へ', on: { click: function () { list(w); } } }),
+        el('button', { class: 'soft back', text: '一覧へ', on: { click: function () { draftSet(null); list(w); } } }),
         el('button', { text: editing ? '保存する' : '保存して次へ', on: { click: save } })])
     ])]);
   }
@@ -365,9 +402,9 @@
       var a = it.answer, i = w.items.indexOf(it);
       // 日付・取引先・金額は、1行ずつ出す（1行に詰めると、長い店名で切れて読めない）
       var title = [(i + 1) + '．' + (day(it.date) || '日付なし'), it.payee || '（取引先は読めていません）', yen(it.amount)].filter(Boolean);
-      if (w.corp) return entry('rc' + (a ? '' : ' todo'), title, a ? '記入済み' : 'まだ', locked ? [] : [
+      if (w.corp) return entry('rc' + (a ? '' : ' todo'), title, a ? (a.delegated ? '任せた' : '記入済み') : 'まだ', locked ? [] : [
         { text: a ? 'お名前を直す' : 'お相手の名前を書く', on: !!a, click: function () { receipt(w, i); } }]);
-      return entry('rc' + (a ? '' : ' todo'), title, a ? a.percent + '％' : 'まだ', locked ? [] : [
+      return entry('rc' + (a ? '' : ' todo'), title, a ? (a.delegated ? '任せた' : a.auto ? '期限切れ' : a.percent + '％') : 'まだ', locked ? [] : [
         { text: '0％', on: a && a.percent === 0, click: quick(it, 0) },
         { text: '割合設定', on: a && a.percent > 0 && a.percent < 100, click: function () { receipt(w, i); } },
         { text: '100％', on: a && a.percent === 100, click: quick(it, 100) }]);
@@ -622,7 +659,9 @@
     var holder = el('div', { class: 'holder' }, [sheet]);
     var close = el('button', { class: 'soft', type: 'button', text: 'とじる' });
     var zoom = el('button', { class: 'soft', type: 'button', text: '大きくする' });
-    var box = el('div', { class: 'guide' }, [el('div', { class: 'row' }, [close, zoom]), holder]);
+    var more = texts.faq && texts.faq.length ? el('button', { class: 'soft', type: 'button', text: 'もっと詳しく見る' }) : null;   // 第26版：よくある質問29
+    var box = el('div', { class: 'guide' }, [el('div', { class: 'row' }, [close, zoom, more]), holder]);
+    if (more) more.addEventListener('click', function () { faqView(box); });
     var k = 0;   // いまの倍率（1000pxの紙に対して）
     function base() { return (box.clientWidth - 16) / 1000; }   // 画面の幅にちょうど入る倍率
     function setScale(next, cx, cy) {   // cx, cy：画面の上で動かしたくない点（指のまん中）。その点の下の絵がずれないようにする
@@ -655,6 +694,97 @@
     window.addEventListener('resize', fit);
     document.body.appendChild(box);
     setScale(base());
+  }
+  // 第26版：経費のよくある質問（29）。図解の「もっと詳しく見る」から。文はサーバーから届く（textContent で入れる）
+  // よくある質問：図解とアイコンで、ひと目で。くわしい文は「くわしく」を押したときだけ
+  var ICON = {
+    receipt: '<rect x="7" y="3" width="18" height="26" rx="2"/><path d="M11 10h10M11 15h10M11 20h6"/>',
+    memo: '<rect x="6" y="4" width="20" height="24" rx="2"/><path d="M10 11h12M10 16h12M10 21h7"/><path d="M22 25l5-5 2 2-5 5h-2z" fill="currentColor"/>',
+    ratio: '<circle cx="16" cy="16" r="11"/><path d="M16 5v11h11A11 11 0 0 0 16 5z" fill="currentColor"/>',
+    nosend: '<circle cx="16" cy="16" r="11"/><path d="M8 24L24 8"/>',
+    yen: '<circle cx="16" cy="16" r="12"/><path d="M11 9l5 7 5-7M16 16v9M12 18h8M12 22h8"/>',
+    repeat: '<path d="M7 13a9 9 0 0 1 16-4M25 19a9 9 0 0 1-16 4"/><path d="M23 4v5h-5M9 28v-5h5"/>',
+    cart: '<path d="M4 6h4l3 14h14l3-10H10"/><circle cx="13" cy="25" r="2"/><circle cx="23" cy="25" r="2"/>',
+    house: '<path d="M4 15L16 5l12 10"/><path d="M8 13v14h16V13"/><rect x="13" y="19" width="6" height="8"/>',
+    tool: '<path d="M6 26l11-11"/><path d="M17 15a6 6 0 1 0 6-8l-3 3-3-1-1-3 3-3"/>',
+    pc: '<rect x="5" y="6" width="22" height="15" rx="1"/><path d="M3 26h26M13 21v5M19 21v5"/>',
+    car: '<path d="M5 20l3-8h16l3 8v5H5z"/><circle cx="10" cy="25" r="2.5"/><circle cx="22" cy="25" r="2.5"/><path d="M5 20h22"/>',
+    sell: '<path d="M5 20l3-8h12l3 8v5H5z"/><circle cx="9" cy="25" r="2"/><circle cx="19" cy="25" r="2"/><circle cx="26" cy="8" r="4"/><path d="M24 7l2 2 2-2M26 9v3"/>',
+    office: '<rect x="7" y="4" width="18" height="24"/><path d="M11 9h3M18 9h3M11 14h3M18 14h3M11 19h3M18 19h3M14 28v-5h4v5"/>',
+    big: '<path d="M4 26h24"/><rect x="6" y="16" width="5" height="10"/><rect x="14" y="10" width="5" height="16"/><rect x="22" y="5" width="5" height="21"/>'
+  };
+  function icon(name, cls) {
+    var sp = el('span', { class: 'ico ' + (cls || '') });
+    sp.innerHTML = '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[name] || '') + '</svg>';
+    return sp;
+  }
+  var SEC_ICON = { A: 'receipt', B: 'house', C: 'tool', D: 'pc', E: 'car', F: 'sell', G: 'office', H: 'big' };
+  var MARK = { 'なる': ['o', '○'], '条件つき': ['d', '△'], 'ならない': ['x', '×'] };
+  function more(lines) {   // くわしく（押すと開く）
+    if (!lines.length) return null;
+    return el('details', { class: 'fq-more' }, [el('summary', { text: 'くわしく' })].concat(lines.map(function (t) { return el('p', { text: t }); })));
+  }
+  function faqTop() {
+    function tile(ic, cls, h, t) { return el('div', { class: 'fq-tile ' + cls }, [icon(ic), el('b', { text: h }), el('span', { text: t })]); }
+    return el('div', { class: 'fq-top' }, [
+      el('h1', { text: '経費のよくある質問' }),
+      el('p', { class: 'fq-lead', text: '目安です。最後は担当者が確かめます。' }),
+      el('h3', { text: 'ものさしは1つ' }),
+      el('div', { class: 'fq-flow' }, [
+        el('div', { class: 'fq-node' }, [icon('receipt'), el('span', { text: 'レシート' })]),
+        el('span', { class: 'fq-arrow', text: '→' }),
+        el('div', { class: 'fq-node q' }, [el('span', { text: '「仕事に必要だった」と' }), el('span', { text: '説明できる？' })]),
+        el('div', { class: 'fq-yn' }, [el('div', { class: 'y' }, [el('b', { text: '○ できる' }), el('span', { text: '経費' })]), el('div', { class: 'n' }, [el('b', { text: '× できない' }), el('span', { text: '入れない' })])])]),
+      el('h3', { text: '説明しやすくするコツ' }),
+      el('div', { class: 'fq-tiles' }, [tile('memo', 'g', 'メモ', 'だれと・何のため'), tile('ratio', 'g', '割合', '自宅・車・通信'), tile('nosend', 'r', '送らない', 'プライベートの分')]),
+      el('h3', { text: '質問が届きやすいもの' }),
+      el('div', { class: 'fq-tiles' }, [tile('yen', 'y', '1万円超', '1品・1人あたり'), tile('repeat', 'y', '何度も', '同じ店で'), tile('cart', 'y', '生活の買い物', 'に見えるもの')]),
+      el('div', { class: 'fq-legend' }, ['なる', '条件つき', 'ならない'].map(function (v) { return el('span', {}, [el('i', { class: 'fq-m ' + MARK[v][0], text: MARK[v][1] }), document.createTextNode(v)]); }))]);
+  }
+  function faqView(under) {
+    var secs = [], cur = null, table = null, pend = [];
+    function flushP() {   // 節のはじめの文：1文目だけ見せ、残りは「くわしく」
+      if (!pend.length || !cur) { pend = []; return; }
+      var first = pend[0], dot = first.indexOf('。');
+      var lead = dot > 0 ? first.slice(0, dot + 1) : first, rest = (dot > 0 ? [first.slice(dot + 1)] : []).concat(pend.slice(1)).filter(function (t) { return t.trim(); });
+      cur.body.appendChild(el('div', { class: 'fq-point' }, [el('p', { text: lead }), more(rest)]));
+      pend = [];
+    }
+    texts.faq.forEach(function (b) {
+      if (b.k === 'h2') {
+        flushP(); table = null;
+        var m = /^([A-Z])\s*(.*)$/.exec(b.t) || [null, '', b.t];
+        cur = { body: el('div', { class: 'fq-body' }) };
+        cur.box = el('details', { class: 'fq-sec', id: 'fq-' + m[1] }, [el('summary', {}, [icon(SEC_ICON[m[1]] || 'receipt', 'sec'), el('span', { class: 'fq-st', text: m[2] })]), cur.body]);
+        cur.name = m[2]; secs.push(cur); return;
+      }
+      if (!cur) return;   // 先頭の説明は、上の図解に置きかえた
+      if (b.k === 'p') { if (/^土台と参考/.test(b.t)) return; pend.push(b.t); return; }
+      flushP();
+      if (b.k === 'tr') {
+        if (!table) { table = el('table', { class: 'fq-t' }); cur.body.appendChild(el('div', { class: 'fq-scroll' }, [table])); table.head = true; }
+        table.appendChild(el('tr', {}, b.c.map(function (c) { return el(table.head ? 'th' : 'td', { text: c }); })));
+        table.head = false; return;
+      }
+      table = null;
+      if (b.k === 'li') {
+        var lines = String(b.t).split('\n'), mk = MARK[b.v];
+        if (mk) cur.body.appendChild(el('div', { class: 'fq-item' }, [el('i', { class: 'fq-m ' + mk[0], text: mk[1] }),
+          el('div', {}, [el('p', { class: 'fq-h', text: lines[0] }), lines[1] ? el('p', { class: 'fq-s', text: lines[1] }) : null, more(lines.slice(2))])]));
+        else cur.body.appendChild(el('p', { class: 'fq-li', text: '・' + b.t }));
+      } else if (b.k === 'b') cur.body.appendChild(el('p', { class: 'fq-b', text: b.t }));
+      else cur.body.appendChild(el('p', { text: b.t }));
+    });
+    flushP();
+    var back = el('button', { class: 'soft', type: 'button', text: '図解へ戻る' });
+    var idx = el('div', { class: 'fq-idx' }, secs.map(function (c) {
+      return el('button', { type: 'button', on: { click: function () { c.box.open = true; c.box.scrollIntoView({ block: 'start' }); } } }, [icon(SEC_ICON[c.box.id.slice(3)] || 'receipt'), el('span', { text: c.name.replace(/（.*$/, '') })]);
+    }));
+    var box = el('div', { class: 'guide faq' }, [el('div', { class: 'row' }, [back]), el('div', { class: 'fq' }, [faqTop(), el('h3', { text: '項目から探す' }), idx].concat(secs.map(function (c) { return c.box; })))]);
+    if (secs[0]) secs[0].box.open = true;
+    back.addEventListener('click', function () { box.remove(); });
+    document.body.appendChild(box);
+    box.scrollTop = 0;
   }
   var gb = document.getElementById('guidebtn');
   if (gb) gb.addEventListener('click', guide);
