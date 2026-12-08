@@ -1,4 +1,4 @@
-// 経費アプリ 第4.11版（事務所の画面）。ログインは、質問アプリの事務所と同じ（パスワード＋認証アプリの6桁）。
+// 経費アプリ 第5版（事務所の画面）。ログインは、質問アプリの事務所と同じ（パスワード＋認証アプリの6桁）。
 // 文字はすべて textContent で入れる。
 (function () {
   'use strict';
@@ -178,6 +178,14 @@
       })();
     }).catch(function () {});
   }
+  function qline(it, r) {   // 質問アプリでの様子
+    var q = it.q, a = q && q.answer;
+    if (!r.qapp) return '';
+    if (!q) return it.need ? '質問アプリ：次に質問アプリの事務所の画面を開いたとき、質問に入ります' : '';
+    var t = a ? [a.what, a.memo].filter(Boolean).join('／') || (a.delegated ? '任せたい' : 'お答えなし') : '';
+    if (a) return '質問アプリ：顧問先の答え「' + t + '」' + (a.percent == null ? '' : '　事業 ' + a.percent + '％') + (q.final ? '' : '（まだ送信の前）');
+    return q.status === 'sent' ? '質問アプリ：顧問先に聞いている（期限 ' + md(q.due) + '）' : q.status === 'skip' ? '質問アプリ：聞かないことにした' : '質問アプリ：質問の候補（まだ送っていない）';
+  }
   function one(r, it, reload) {
     var read = it.read || {}, x = it.x || {}, m = el('p', { class: 'warn', hidden: '' });
     var pic = el('img', { class: 'pic', alt: '', 'data-id': it.id, on: { click: function () { pop(r.code, it.id); } } });
@@ -190,7 +198,8 @@
       read.memo ? '要確認：手書きメモ・出金伝票（領収書なし・インボイス登録なし）。経費にするか、消費税の扱いを確かめる' : '',
       x.card ? 'カード払いの表示あり（カードの明細と二重にならないように）' : '',
       it.ask && !it.need && !it.who ? '質問の候補：' + (it.ask === 'gift' ? '贈答品' : '飲食（1人あたり税込1万円を超える）') + '。相手の名前を聞くかどうかを決める' : '',
-      it.need && !it.who ? '顧問先に、相手の名前と目的を聞いている（期限 ' + md(x.due) + '）' : '',
+      it.need && !it.who && !r.qapp ? '顧問先に、相手の名前と目的を聞いている（期限 ' + md(x.due) + '）' : '',
+      qline(it, r),
       x.overdue ? '回答の期限切れ：お答えがありません（経費に入れない処理ができます）' : '',
       it.lastErr ? '読み取りの失敗（' + (it.tries || 0) + '回目）：' + it.lastErr : '',
       read.note ? 'AIのメモ：' + read.note : '',
@@ -230,7 +239,7 @@
           api('xoConfirm', { code: r.code, id: it.id, date: d.value, payee: p.value, amount: Number(String(a.value).replace(/,/g, '')), account: acc.value, tax: t, memo: memo.value, who: who.value, unregistered: unreg.checked })
             .then(function () { reload(); }).catch(fail);
         } } }),
-        el('button', { class: 'small soft', text: it.need ? '顧問先に聞くのをやめる' : '顧問先に聞く（相手の名前と目的）', on: { click: function () { api('xoAsk', { code: r.code, id: it.id, on: !it.need }).then(function () { reload(); }).catch(fail); } } })]));
+        el('button', { class: 'small soft', text: r.qapp ? (it.need ? '質問アプリで聞く印を外す' : '質問アプリで聞く（印を付ける）') : it.need ? '顧問先に聞くのをやめる' : '顧問先に聞く（相手の名前と目的）', on: { click: function () { api('xoAsk', { code: r.code, id: it.id, on: !it.need }).then(function () { reload(); }).catch(fail); } } })]));
     kids.push(m0, el('div', { class: 'f' }, cancelRow));
     return el('div', { class: 'xo' + (locked ? ' done' : '') }, [pic, el('div', {}, kids)]);
   }
