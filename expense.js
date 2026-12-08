@@ -149,8 +149,8 @@
     if (busy && !tick) { t0 = Date.now(); tick = setInterval(prog, 1000); }
     if (!busy && tick) { clearInterval(tick); tick = null; t0 = 0; }
     if (p) { var t = progText(); p.textContent = t; p.hidden = !t; p.className = 'prog' + (busy ? ' busy' : ''); }
-    var pb = document.getElementById('progbtn');   // 第4.5版：1枚を読んでいるあいだ、待つか・次を撮るかを選べる
-    if (pb) pb.hidden = !(work.sending && sendOne && work.total === 1 && !work.stay);
+    var pn = document.getElementById('prognote');   // 第4.8版：ボタンはやめて、一言だけ知らせる
+    if (pn) pn.hidden = !busy;
   }
   function put(item) {   // 一覧の中の1枚を差し替える（無ければ先頭に足す）
     var i = data.items.findIndex(function (x) { return x.id === item.id; });
@@ -163,7 +163,7 @@
     if (!files.length) return;
     var running = sendQ.length > 0 || work.sending > 0;
     sendQ = sendQ.concat(files); work.total += files.length; work.sending += files.length; work.note = '';
-    sendOne = !running && single; work.stay = false;   // 1枚だけ撮ったときは、読み取りの結果をすぐ見せる
+    sendOne = !running && single;   // 1枚だけ撮ったときは、読み取りの結果をすぐ見せる
     prog();
     if (!running) { sendBad = 0; sendLast = ''; return sendNext(); }
   }
@@ -259,7 +259,7 @@
 
   // ───── はじめの画面（撮る・経費帳） ─────
   // 決まり：ボタンと枠は、出たり消えたりさせない。いつも同じ場所に出し、何も無ければ「表示するものがありません」と知らせる
-  var filter = '', seenSent = {};
+  var filter = '', seenSent = {}, pick = null;   // pick：まとめて取り消すために、えらんでいる番号（えらんでいないときは null）
   function picker(text, cls, multiple) {
     var input = el('input', { type: 'file', accept: 'image/*', capture: multiple ? null : 'environment', multiple: multiple ? '' : null });
     input.addEventListener('change', function () { var f = input.files; sendFiles(f, !multiple && f.length === 1); input.value = ''; });
@@ -277,12 +277,37 @@
   function row(it) {
     var t = tag(it), im = el('img', { class: 'pic', alt: '', 'data-id': it.id });
     if (thumbs[it.id]) im.src = thumbs[it.id];
+    if (pick) {   // 第4.8版：まとめて取り消す。押すと、えらぶ・はずす（確かめ済み・取り消し済みは、えらべない）
+      var can = it.state !== 'done' && it.state !== 'cancel', on = !!pick[it.id];
+      return el('button', { class: 'rcpt' + (on ? ' sel' : '') + (can ? '' : ' off'), type: 'button', disabled: can ? null : '', 'aria-pressed': on ? 'true' : 'false', on: { click: function () { if (on) delete pick[it.id]; else pick[it.id] = 1; home(true, true); } } }, [
+        el('span', { class: 'chk', text: on ? '✓' : '' }), im, el('span', { class: 'body' }, [
+          el('span', { class: 'name', text: it.payee || (it.state === 'wait' ? '（読み取り中）' : '（お店の名前が読めませんでした）') }),
+          el('span', { text: [day(it.date), yen(it.amount)].filter(Boolean).join('　') })]),
+        el('span', { class: 'tag ' + t[1], text: t[0] })]);
+    }
     return el('button', { class: 'rcpt' + (bucket(it) === 'ask' || (it.dup.length && it.state !== 'done' && it.state !== 'cancel') ? ' todo' : '') + (it.state === 'cancel' ? ' off' : ''), type: 'button', on: { click: function () { detail(it.id); } } }, [
       im, el('span', { class: 'body' }, [
         el('span', { class: 'name', text: it.payee || (it.state === 'wait' ? '（読み取り中）' : '（お店の名前が読めませんでした）') }),
         el('span', { text: [day(it.date), yen(it.amount)].filter(Boolean).join('　') }),
         it.dup.length && it.state !== 'cancel' ? el('span', { class: 'sub', text: '同じ内容のレシートが、もう1枚あります' }) : null]),
       el('span', { class: 'tag ' + t[1], text: t[0] })]);
+  }
+  function bulkBar() {   // 第4.8版：まとめて取り消す。えらぶ → 「n枚を取り消す」→ はい・いいえ → 先に画面を直し、裏で1回だけ送る
+    if (!pick) return el('button', { type: 'button', class: 'soft bulk', text: 'まとめて取り消す', on: { click: function () { pick = {}; filter = ''; home(true, true); } } });
+    var ids = Object.keys(pick), n = ids.length;
+    var ask = el('div', { class: 'ask2', hidden: '' }, [el('p', { text: n + '枚を取り消して良いですか？' }), el('div', { class: 'progbtn' }, [
+      el('button', { type: 'button', class: 'soft', text: 'いいえ', on: { click: function () { ask.hidden = true; go.hidden = false; } } }),
+      el('button', { type: 'button', text: 'はい', on: { click: function () {
+        var keep = ids.map(find).filter(Boolean);
+        keep.forEach(function (it) { put(Object.assign({}, it, { state: 'cancel' })); });
+        pick = null; home(true, true);
+        api('xCancel', { ids: ids }, '', true).then(function (r) { (r.items || []).forEach(put); redraw(); sync(); }, function (e) {
+          if (e.message === 'sess') return;
+          keep.forEach(put); work.note = '取り消せませんでした。' + (e.shown || '') + '　お手数ですが、もう一度お願いします。'; redraw();
+        });
+      } } })])]);
+    var go = el('button', { type: 'button', text: n ? n + '枚を取り消す' : '取り消すレシートを押してください', disabled: n ? null : '', on: { click: function () { go.hidden = true; ask.hidden = false; } } });
+    return el('div', { class: 'bulkbar' }, [go, ask, el('button', { type: 'button', class: 'soft', text: 'やめる', on: { click: function () { pick = null; home(true, true); } } })]);
   }
   function inSum(it) { return it.state !== 'cancel' && it.amount != null && !(it.state === 'done' && (data.off || []).indexOf(it.account) >= 0); }
   function monthName(ym) { return Number(ym.slice(0, 4)) + '年' + Number(ym.slice(5)) + '月'; }
@@ -337,10 +362,9 @@
         el('div', { class: 'tiles' }, [tile('wait', '読み取り中', 'wait'), tile('ask', '入力が必要', 'pen'), tile('read', '確認中', 'eye'), tile('done', '確認済み', 'ok')]),
         card([tipsRow(r.tips), picker('レシートを撮る', 'big'), picker('写真をまとめて選ぶ', 'soft big', true)]),   // 第4.7版：並びは 状況 → 注意 → 撮る（大きいボタン2つ）
         el('p', { class: 'prog', id: 'prog', hidden: '' }),
-        el('div', { class: 'progbtn', id: 'progbtn', hidden: '' }, [picker('別のレシートを撮る', 'next'),
-          el('button', { type: 'button', class: 'soft', text: '読み取りを待つ', on: { click: function () { work.stay = true; prog(); } } })]),
+        el('p', { class: 'prognote', id: 'prognote', hidden: '', text: '※取り込み中も別のレシートを撮れます' }),
         markCard(r.mark, r.guide, n),
-        yearSel, list]), stay);
+        yearSel, bulkBar(), list]), stay);
       prog(); loadThumbs(); pump();
     }).catch(function (e) { if (e.message !== 'sess') show([card([el('p', { class: 'warn', text: e.shown || '開けませんでした。' }), el('button', { text: 'もう一度', on: { click: function () { home(); } } })])]); });
   }
@@ -353,16 +377,39 @@
     return im;
   }
   function find(id) { return data.items.filter(function (x) { return x.id === id; })[0]; }
+  function dateSel(value, max) {   // 第4.8版：日付は、年・月・日をそれぞれ選ぶ（スマホではドラムになる）。今日より先と、無い日は、えらべない
+    var y1 = Number(max.slice(0, 4)), v = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+    function sel(unit, from, to, cur) {
+      var s = el('select', { class: 'dsel', 'aria-label': unit }, [el('option', { value: '', text: unit })]);
+      for (var i = from; from <= to ? i <= to : i >= to; i += from <= to ? 1 : -1) s.appendChild(el('option', { value: String(i), text: i + unit }));
+      s.value = cur ? String(Number(cur)) : ''; return s;
+    }
+    var y0 = Math.min(y1 - 7, v ? Number(v.slice(0, 4)) : y1);
+    var y = sel('年', y1, y0, v.slice(0, 4)), m = sel('月', 1, 12, v.slice(5, 7)), d = sel('日', 1, 31, v.slice(8, 10));
+    function days() {   // その月に無い日は、えらべなくする
+      var n = y.value && m.value ? new Date(Date.UTC(Number(y.value), Number(m.value), 0)).getUTCDate() : 31;
+      Array.prototype.forEach.call(d.options, function (o) { if (o.value) o.disabled = Number(o.value) > n; });
+      if (Number(d.value) > n) d.value = '';
+    }
+    y.addEventListener('change', days); m.addEventListener('change', days); days();
+    var o = { box: el('div', { class: 'drow' }, [y, m, d]) };
+    Object.defineProperty(o, 'value', { get: function () {
+      if (!y.value || !m.value || !d.value) return '';
+      var t = y.value + '-' + ('0' + m.value).slice(-2) + '-' + ('0' + d.value).slice(-2);
+      return t > max ? '' : t;
+    } });
+    return o;
+  }
   function fields(it, m) {
-    var d = el('input', { type: 'date', max: data.today }), p = el('input', { type: 'text', maxlength: '60', autocomplete: 'off' }), a = el('input', { type: 'text', inputmode: 'numeric', maxlength: '9', autocomplete: 'off' });
+    var d = dateSel(it.date || '', data.today), p = el('input', { type: 'text', maxlength: '60', autocomplete: 'off' }), a = el('input', { type: 'text', inputmode: 'numeric', maxlength: '9', autocomplete: 'off' });
     var w = el('textarea', { maxlength: '100', rows: '2', class: 'who' });
-    d.value = it.date || ''; p.value = it.payee || ''; a.value = it.amount == null ? '' : String(it.amount); w.value = it.who || '';
+    p.value = it.payee || ''; a.value = it.amount == null ? '' : String(it.amount); w.value = it.who || '';
     function mark(k) { return it.miss.indexOf(k) >= 0 ? '（読めませんでした）' : it.unsure.indexOf(k) >= 0 ? '（自信がありません。確かめてください）' : ''; }
-    return { kids: [el('label', { text: '日付' + mark('date') }), d, el('label', { text: 'お店の名前' + mark('payee') }), p, el('label', { text: '金額（税込の合計）' + mark('amount') }), a,
+    return { kids: [el('label', { text: '日付' + mark('date') }), d.box, el('label', { text: 'お店の名前' + mark('payee') }), p, el('label', { text: '金額（税込の合計）' + mark('amount') }), a,
                     el('label', { class: it.need ? 'asklabel' : null, text: it.need ? ((data.texts || {}).who || 'お相手のお名前と、目的を書いてください。') : 'メモ（お相手・目的など。書かなくても大丈夫です）' }), w],
       save: function (done) {
         var amount = a.value.replace(/[,，円\s]/g, '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 65248); });
-        if (!d.value) { m.textContent = '日付を入れてください。'; m.hidden = false; return; }
+        if (!d.value) { m.textContent = '日付を、年・月・日ともえらんでください（今日より先の日付は入れられません）。'; m.hidden = false; return; }
         if (!p.value.trim()) { m.textContent = 'お店の名前を入れてください。'; m.hidden = false; return; }
         if (!/^\d+$/.test(amount) || Number(amount) <= 0) { m.textContent = '金額を、数字で入れてください。'; m.hidden = false; return; }
         if (it.need && !w.value.trim()) { m.textContent = 'お相手のお名前と、目的を書いてください。'; m.hidden = false; return; }

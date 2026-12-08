@@ -152,7 +152,7 @@
       else cur.body.appendChild(el('p', { text: b.t }));
     });
     flushP();
-    var back = el('button', { class: 'soft', type: 'button', text: '図解へ戻る' });
+    var back = el('button', { class: 'soft', type: 'button', text: under ? '図解へ戻る' : 'アプリに戻る' });   // 第4.8版：じかに開いたときは、アプリへ戻る
     var idx = el('div', { class: 'fq-idx' }, secs.map(function (c) {
       return el('button', { type: 'button', on: { click: function () { c.box.open = true; c.box.scrollIntoView({ block: 'start' }); } } }, [icon(SEC_ICON[c.box.id.slice(3)] || 'receipt'), el('span', { text: c.name.replace(/（.*$/, '') })]);
     }));
