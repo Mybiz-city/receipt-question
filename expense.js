@@ -358,9 +358,15 @@
         if (!p.value.trim()) { m.textContent = 'お店の名前を入れてください。'; m.hidden = false; return; }
         if (!/^\d+$/.test(amount) || Number(amount) <= 0) { m.textContent = '金額を、数字で入れてください。'; m.hidden = false; return; }
         if (it.need && !w.value.trim()) { m.textContent = 'お相手のお名前と、目的を書いてください。'; m.hidden = false; return; }
-        api('xFix', { id: it.id, date: d.value, payee: p.value, amount: Number(amount), who: w.value }, '保存しています').then(function (r) {
-          put(r.item); (r.dups || []).forEach(put); done(r.item);
-        }).catch(fail(m));
+        // 第4.3版：先に画面を直して、保存は裏で送る。保存できなかったときは、元に戻して知らせる
+        var keep = it, next = Object.assign({}, it, { date: d.value, payee: p.value.trim(), amount: Number(amount), who: w.value, miss: [], unsure: [], need: false, fixed: true, state: it.state === 'fix' ? 'read' : it.state });
+        put(next); done(next);
+        api('xFix', { id: it.id, date: d.value, payee: p.value, amount: Number(amount), who: w.value }, '', true).then(function (r) {
+          put(r.item); (r.dups || []).forEach(put); redraw();
+        }).catch(function (e) {
+          if (e.message === 'sess') return;
+          put(keep); work.note = '保存できませんでした。' + (e.shown || '') + '　お手数ですが、もう一度お願いします。'; redraw();
+        });
       } };
   }
   function cancelBtn(it, m, text) {
