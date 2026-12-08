@@ -363,10 +363,10 @@
   }
   function cancelBtn(it, m, text) {
     return el('button', { class: 'soft', text: text || '取り消す（撮りまちがい・同じものを2回撮った）', on: { click: function () {
-      api('xCancel', { id: it.id }, '取り消しています').then(function () { home(); }).catch(fail(m));
+      api('xCancel', { id: it.id }, '取り消しています').then(function () { home(); }, function (e) { if (/見つかりません/.test(e.shown || '')) return home(); fail(m)(e); });   // 記録に無い1枚は、一覧を取り直す
     } } });
   }
-  function backBtn() { return el('button', { class: 'soft', text: '一覧へ戻る', on: { click: function () { home(true); } } }); }
+  function backBtn() { return el('button', { class: 'soft back', text: '一覧へ戻る', on: { click: function () { home(true); } } }); }
   function detail(id) {
     var it = find(id), m = msgBox(), tx = data.texts || {};
     if (!it) return home();
@@ -407,6 +407,17 @@
       box, okBtn, fixBtn, cancelBtn(it, m, '取り消す（撮り直す・2回撮った）')])]);
   }
 
+  // 第4.1版：読み取り待ちが残っているあいだは、20秒ごとに一覧を取り直す（あとから読めた分を出す。休んでいた読み取りも再開する）
+  setInterval(function () {
+    if (!data || work.sending || work.reading || document.hidden) return;
+    if (!data.items.some(function (i) { return i.state === 'wait'; })) return;
+    api('xList', { year: year }, '', true).then(function (r) {
+      if (work.sending || work.reading) return;
+      data = r; work.rest = false; work.note = '';
+      if (document.getElementById('list')) home(true, true);
+      pump();
+    }).catch(function () { });
+  }, 20000);
   window.addEventListener('beforeunload', function (e) { if (work.sending) { e.preventDefault(); e.returnValue = ''; } });
   start();
 })();
