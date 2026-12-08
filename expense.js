@@ -139,7 +139,7 @@
   function secs() { return t0 ? '　' + Math.max(1, Math.round((Date.now() - t0) / 1000)) + '秒' : ''; }
   function progText() {
     var waits = data ? data.items.filter(function (i) { return i.state === 'wait'; }).length : 0;
-    if (work.sending && sendOne && work.total === 1) return '読み取っています（15〜20秒ほど）' + secs();
+    if (work.sending && sendOne && work.total === 1) return '読み取っています（15秒ほど）' + secs();
     if (work.sending) return '写真を送っています（' + (work.total - work.sending + 1) + '／' + work.total + '枚目）　このまま、お待ちください';
     if (work.reading && waits) return '読み取っています（残り ' + waits + '枚）' + secs();
     return work.note;
@@ -185,7 +185,8 @@
       return Promise.resolve();
     }
     return Promise.resolve().then(function () { return prep(f); }).then(function (img) {
-      return api('xUpload', { data: img.data, small: img.small, read: sendOne && !sendQ.length }, '', true).then(function (r) { put(r.item); sendLast = r.item.id; sendItem = r.item; if (img.small) thumbs[r.item.id] = 'data:image/jpeg;base64,' + img.small; });
+      var one = sendOne && !sendQ.length;   // 第4.6版：1枚だけのときは、小さい写真をあとから裏で送る（読み取りを待たせない）
+      return api('xUpload', { data: img.data, small: one ? '' : img.small, read: one }, '', true).then(function (r) { put(r.item); sendLast = r.item.id; sendItem = r.item; if (img.small) thumbs[r.item.id] = 'data:image/jpeg;base64,' + img.small; if (one && img.small) api('xSmall', { id: r.item.id, small: img.small }, '', true).then(function () { r.item.small = true; }, function () { }); });
     }).then(function () { work.sending--; redraw(); return sendNext(); }, function (e) {
       if (e.message === 'sess') { sendQ = []; work.sending = 0; work.total = 0; return; }   // 時間切れ：番号の画面へ戻っている
       sendBad++; work.note = e.shown || '写真を開けませんでした。';
