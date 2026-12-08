@@ -263,7 +263,7 @@
   function tag(it) {
     if (it.state === 'wait') return ['読み取り中', 'gray'];
     if (it.state === 'fix') return ['入力をお願いします', 'ask'];
-    if (it.state === 'cancel') return ['取り消し', 'gray'];
+    if (it.state === 'cancel') return ['取り消し済み', 'gray'];
     if (it.state === 'done') return (data.off || []).indexOf(it.account) >= 0 ? ['経費に入れない', 'gray'] : [it.account || '確認済み', 'ok'];
     if (it.need) return ['お相手の名前をお願いします', 'ask'];
     return ['確認中', ''];
@@ -298,7 +298,8 @@
         if (!seenSent[key]) { seenSent[key] = 1; api('xSeen', { ym: k }, '', true).catch(function () { delete seenSent[key]; }); }
         return el('div', { class: 'done report' }, [el('p', { text: fill((tx.done || {}).text, { '月': monthName(k) }), style: 'font-weight:700' }), el('p', { text: (tx.done || {}).sub || '' })]);
       });
-      var shown = r.items.filter(function (i) { return filter ? bucket(i) === filter : true; });
+      var shown = r.items.filter(function (i) { return filter ? bucket(i) === filter : i.state !== 'cancel'; });   // 第4.2版：取り消したものは、一覧に出さない（下の「取り消したもの」にたたむ）
+      var gone = filter ? [] : r.items.filter(function (i) { return i.state === 'cancel'; });
       var months = {}, order = [];
       shown.forEach(function (i) { var k = i.date ? i.date.slice(0, 7) : (i.state === 'wait' ? 'w' : 'x'); if (!months[k]) { months[k] = []; order.push(k); } months[k].push(i); });
       order.sort(function (a, b) { return a === 'w' ? -1 : b === 'w' ? 1 : a === 'x' ? -1 : b === 'x' ? 1 : a < b ? 1 : -1; });
@@ -313,7 +314,8 @@
         }
         return kids.concat(items.map(row));
       }, []));
-      if (!shown.length) list.appendChild(el('p', { class: 'sub', text: r.items.length ? '表示するものがありません。' : 'まだ、レシートがありません。上の「レシートを撮る」から始めてください。' }));
+      if (gone.length) list.appendChild(el('details', { class: 'gone' }, [el('summary', { text: '取り消したもの（' + gone.length + '枚）' })].concat(gone.map(row))));
+      if (!shown.length && !gone.length) list.appendChild(el('p', { class: 'sub', text: r.items.length ? '表示するものがありません。' : 'まだ、レシートがありません。上の「レシートを撮る」から始めてください。' }));
       function tile(key, label, ic) {   // 第4版：説明の文は置かない。絵と言葉で分かるようにし、えらんでいる枠には「× 解除」を出す
         var on = filter === key;
         return el('button', { type: 'button', class: 'tile' + (on ? ' on' : '') + (filter && !on ? ' dim' : '') + (key === 'ask' && count.ask ? ' hot' : ''), 'aria-pressed': on ? 'true' : 'false', on: { click: function () { filter = on ? '' : key; home(true, true); } } },
@@ -363,8 +365,11 @@
   }
   function cancelBtn(it, m, text) {
     return el('button', { class: 'soft', text: text || '取り消す（撮りまちがい・同じものを2回撮った）', on: { click: function () {
-      api('xCancel', { id: it.id }, '取り消しています').then(function () { home(); }, function (e) { if (/見つかりません/.test(e.shown || '')) return home(); fail(m)(e); });   // 記録に無い1枚は、一覧を取り直す
+      api('xCancel', { id: it.id }, '取り消しています').then(function (r) { put(r.item); home(true); sync(); }, function (e) { if (/見つかりません/.test(e.shown || '')) return home(); fail(m)(e); });   // 記録に無い1枚は、一覧を取り直す
     } } });
+  }
+  function sync() {   // 裏で一覧を取り直す（二重の印など、ほかの1枚に関わる所を合わせる）
+    api('xList', { year: year }, '', true).then(function (r) { if (work.sending || work.reading) return; data = r; if (document.getElementById('list')) home(true, true); }).catch(function () { });
   }
   function backBtn() { return el('button', { class: 'soft back', text: '一覧へ戻る', on: { click: function () { home(true); } } }); }
   function detail(id) {
@@ -374,7 +379,7 @@
     if (it.state === 'wait') kids.push(el('p', { text: '読み取り中です。少しお待ちください。' }), cancelBtn(it, m), backBtn());
     else if (it.state === 'cancel') kids.push(el('p', { class: 'sub', text: '取り消したレシートです（経費帳には入りません）。' }),
       it.byOffice ? el('p', { class: 'sub', text: '事務所が取り消しました' + (it.reason ? '（' + it.reason + '）' : '') + '。戻すときは、事務所へご連絡ください。' })
-        : el('button', { text: '取り消しを戻す', on: { click: function () { api('xCancel', { id: id, on: false }, '戻しています').then(function () { home(); }).catch(fail(m)); } } }), backBtn());
+        : el('button', { text: '取り消しを戻す', on: { click: function () { api('xCancel', { id: id, on: false }, '戻しています').then(function (r) { put(r.item); home(true); sync(); }).catch(fail(m)); } } }), backBtn());
     else if (it.state === 'done') {
       var off = (data.off || []).indexOf(it.account) >= 0;
       kids.push(el('p', { class: 'big', text: it.payee }), el('p', { text: day(it.date) + '　' + yen(it.amount) }),
