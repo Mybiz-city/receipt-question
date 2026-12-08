@@ -1,4 +1,4 @@
-// 経費アプリ 第3版（事務所の画面）。ログインは、質問アプリの事務所と同じ（パスワード＋認証アプリの6桁）。
+// 経費アプリ 第4.11版（事務所の画面）。ログインは、質問アプリの事務所と同じ（パスワード＋認証アプリの6桁）。
 // 文字はすべて textContent で入れる。
 (function () {
   'use strict';
@@ -41,6 +41,10 @@
         return r.r;
       });
   }
+  function tbl(cls, heads, rows) {   // rows：td の並び。スマホでは見出しを各マスの前に出す
+    rows.forEach(function (tr) { [].forEach.call(tr.children, function (td, i) { if (heads[i]) td.setAttribute('data-h', heads[i]); }); });
+    return el('table', { class: 'cards' + (cls ? ' ' + cls : '') }, [el('tr', {}, heads.map(function (h) { return el('th', { text: h }); }))].concat(rows));
+  }
   function yen(n) { return n == null || n === '' ? '' : Number(n).toLocaleString('ja-JP') + '円'; }
 
   function login(note) {
@@ -66,14 +70,32 @@
       });
       show([el('div', { class: 'card' }, [el('h1', { text: 'スマホで撮ったレシート' }),
         el('p', { class: 'sub', text: '科目と消費税を決めて「確かめた」を押すと、顧問先の経費帳に科目が出ます。月の分が全部済んだら「完了を報告する」を押します。' }),
-        el('table', {}, [el('tr', {}, ['顧問先', '確かめる前', '確かめた', '読み取り待ち', '最後に届いた日', ''].map(function (h) { return el('th', { text: h }); }))].concat(rows))])]);
+        tbl('', ['顧問先', '確かめる前', '確かめた', '読み取り待ち', '最後に届いた日', ''], rows)])]);
     }).catch(function () {});
   }
 
+  var bigs = {}, bigWait = {}, bigKeys = [];   // 大きい写真の控え（新しい20枚まで）
+  function big(code, id) {
+    var k = code + id;
+    if (bigs[k]) return Promise.resolve(bigs[k]);
+    if (!bigWait[k]) bigWait[k] = api('xoImage', { code: code, id: id }, true).then(function (r) {
+      bigs[k] = 'data:' + r.mime + ';base64,' + r.data; bigKeys.push(k); delete bigWait[k];
+      if (bigKeys.length > 20) delete bigs[bigKeys.shift()];
+      return bigs[k];
+    }, function (e) { delete bigWait[k]; throw e; });
+    return bigWait[k];
+  }
   function pop(code, id) {
-    var im = el('img', { alt: '' }), box = el('div', { class: 'pop', on: { click: function () { box.remove(); } } }, [im, el('p', { text: '押すと閉じます' })]);
+    var k = code + id, im = el('img', { alt: '' }), note = el('p', { text: '押すと閉じます' });
+    var box = el('div', { class: 'pop', on: { click: function () { box.remove(); } } }, [im, note]);
+    if (bigs[k]) im.src = bigs[k];
+    else {   // まず小さい写真を大きく出し、届いたら差し替える
+      if (pics[k]) { im.src = pics[k]; im.className = 'soft'; }
+      note.textContent = 'くっきりした写真を読み込んでいます…（押すと閉じます）';
+      big(code, id).then(function (src) { im.src = src; im.className = ''; note.textContent = '押すと閉じます'; })
+        .catch(function () { note.textContent = '大きい写真を読み込めませんでした（押すと閉じます）'; });
+    }
     document.body.appendChild(box);
-    api('xoImage', { code: code, id: id }, true).then(function (r) { im.src = 'data:' + r.mime + ';base64,' + r.data; }).catch(function () { box.remove(); });
   }
   function csv(code, year, all, m) {
     api('xoRows', { code: code, year: year, all: all }).then(function (r) {
@@ -130,7 +152,7 @@
             el('button', { class: 'small', text: 'CSVを出す（確かめたもの）', on: { click: function () { csv(code, year, false, m); } } }),
             el('button', { class: 'small soft', text: 'CSVを出す（確かめる前も含む）', on: { click: function () { csv(code, year, true, m); } } })]),
           el('h2', { class: 'sec', text: '月別の集計と、完了の報告（金額は税込）' }),
-          el('table', { class: 'mon' }, [el('tr', {}, ['月', '提出期限', '枚数', '確かめる前', '確かめた', '期限後', '経費の合計', '完了の報告', '顧問先の画面に出た日', ''].map(function (h) { return el('th', { text: h }); }))].concat(monthRows)),
+          tbl('mon', ['月', '提出期限', '枚数', '確かめる前', '確かめた', '期限後', '経費の合計', '完了の報告', '顧問先の画面に出た日', ''], monthRows),
           r.months.length ? null : el('p', { class: 'sub', text: '表示するものがありません。' }),
           el('h2', { class: 'sec', text: '顧問先へ送る文面（LINE・メールに貼る）' }),
           el('div', { class: 'f' }, [
@@ -139,9 +161,15 @@
           box,
           el('h2', { class: 'sec', text: 'レシート（確かめる前 ' + todoN + '枚 ／ 全部 ' + r.items.length + '枚）' })].concat(
           shown.length ? shown.map(function (it) { return one(r, it, reload); }) : [el('p', { class: 'sub', text: '表示するものがありません。' })]))], stay);
+      var early = shown.filter(function (i) { return i.state !== 'cancel'; }).slice(0, 8).map(function (i) { return i.id; });
+      function ahead() {   // 大きい写真を、開く前に裏で取っておく（上から8枚）
+        var id = early.shift();
+        if (!id) return;
+        big(code, id).then(ahead, function () {});
+      }
       (function next() {   // 小さい写真を、順に取る
         var id = need.shift();
-        if (!id) return;
+        if (!id) { ahead(); return; }
         api('xoImage', { code: code, id: id, small: true }, true).then(function (x) {
           pics[code + id] = 'data:' + x.mime + ';base64,' + x.data;
           var im = document.querySelector('img[data-id="' + id + '"]'); if (im) im.src = pics[code + id];
@@ -155,7 +183,7 @@
     var pic = el('img', { class: 'pic', alt: '', 'data-id': it.id, on: { click: function () { pop(r.code, it.id); } } });
     if (pics[r.code + it.id]) pic.src = pics[r.code + it.id];
     var state = { wait: '読み取り待ち', fix: '顧問先の入力待ち（読めなかった）', read: '確かめる前', done: '確かめた', cancel: '取り消し（' + (it.cancelBy || '顧問先') + '）' }[it.state];
-    var info = [it.id, state, '受付 ' + it.at.slice(0, 16).replace('T', ' '), read.kind, read.content, read.invoice_no ? 'インボイス ' + read.invoice_no : 'インボイス番号なし',
+    var info = ['受付 ' + it.at.slice(0, 16).replace('T', ' '), read.kind, read.content, read.invoice_no ? 'インボイス ' + read.invoice_no : 'インボイス番号なし',
       read.tax_basis ? '税の決め方：' + read.tax_basis + (read.tax_clear === false ? '（迷いあり）' : '') : '', read.persons ? read.persons + '名' : '', read.pay && read.pay !== '不明' ? read.pay : '', read.handwritten ? '手書き' : ''].filter(Boolean).join('　／　');
     var flags = [(it.dup || []).length ? '二重の疑い：' + it.dup.join('・') + ' と同じ日付・店・金額' : '',
       x.late ? '提出期限（取引の月の翌月末日）のあとに届いた' : '',
@@ -168,7 +196,7 @@
       read.note ? 'AIのメモ：' + read.note : '',
       (read.unsure || []).length ? 'AIが自信なし：' + read.unsure.join('・') : '', it.reason ? '取り消しの理由：' + it.reason : '']
       .concat((it.history || []).map(function (h) { return h.by + 'が直した（' + h.at.slice(5, 16).replace('T', ' ') + '）：' + Object.keys(h.after).map(function (k) { return (h.before[k] === '' ? '空' : h.before[k]) + ' → ' + h.after[k]; }).join('、'); })).filter(Boolean);
-    var kids = [el('p', { class: 'info', text: info })].concat(flags.map(function (t) { return el('p', { class: 'info flag', text: t }); }));
+    var kids = [el('p', { class: 'xhead' }, [el('b', { text: it.id }), el('span', { class: 'st ' + it.state, text: state })]), el('p', { class: 'info', text: info })].concat(flags.map(function (t) { return el('p', { class: 'info flag', text: t }); }));
     var m0 = el('p', { class: 'warn', hidden: '' }), why = el('input', { class: 'w2', type: 'text', maxlength: '60', placeholder: '取り消す理由（例：レシートではない）' });
     function fail0(e) { if (e.message !== 'sess') { m0.textContent = e.message; m0.hidden = false; } }
     var cancelRow = it.state === 'cancel'
