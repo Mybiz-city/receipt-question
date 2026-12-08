@@ -159,6 +159,7 @@
       read.tax_basis ? '税の決め方：' + read.tax_basis + (read.tax_clear === false ? '（迷いあり）' : '') : '', read.persons ? read.persons + '名' : '', read.pay && read.pay !== '不明' ? read.pay : '', read.handwritten ? '手書き' : ''].filter(Boolean).join('　／　');
     var flags = [(it.dup || []).length ? '二重の疑い：' + it.dup.join('・') + ' と同じ日付・店・金額' : '',
       x.late ? '提出期限（取引の月の翌月末日）のあとに届いた' : '',
+      read.memo ? '要確認：手書きメモ・出金伝票（領収書なし・インボイス登録なし）。経費にするか、消費税の扱いを確かめる' : '',
       x.card ? 'カード払いの表示あり（カードの明細と二重にならないように）' : '',
       it.ask && !it.need && !it.who ? '質問の候補：' + (it.ask === 'gift' ? '贈答品' : '飲食（1人あたり税込1万円を超える）') + '。相手の名前を聞くかどうかを決める' : '',
       it.need && !it.who ? '顧問先に、相手の名前と目的を聞いている（期限 ' + md(x.due) + '）' : '',
