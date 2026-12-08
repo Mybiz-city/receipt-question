@@ -84,3 +84,8 @@ button.mk-more{margin:0 0 6px;background:#fff;font-weight:700;padding:10px}
 
 /* 第4.1版：一覧へ戻るは、スクロールしても下に見えている */
 button.back{position:-webkit-sticky;position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;background:#fff;border:2px solid var(--mint,#66B2A0);color:var(--text);font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+
+/* 第4.2版：取り消したものは、たたんでおく */
+details.gone{margin:18px 0 0}
+details.gone>summary{cursor:pointer;color:var(--sub,#6b7780);font-size:14px;padding:10px 4px}
+details.gone>.rcpt{margin-top:8px}
