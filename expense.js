@@ -67,9 +67,10 @@
   var DEVKEY = 'q_dev_' + CODE;
   function devGet() { try { return window.localStorage.getItem(DEVKEY) || ''; } catch (e) { return ''; } }
   function devSet(v) { try { v ? window.localStorage.setItem(DEVKEY, v) : window.localStorage.removeItem(DEVKEY); } catch (e) { /* 置けない端末では、毎回番号を入れる */ } }
+  function enter(r) { if (r.first && r.first.x) { data = r.first.x; home(true); } else home(); }   // 第4.4版：ログインと同時に届いた一覧を、そのまま使う
   function boot(note) {
-    api('hello', { code: CODE, key: KEY, dev: devGet() }).then(function (r) {
-      if (r.state === 'in') { sess = r.sess; home(); return; }
+    api('hello', { code: CODE, key: KEY, dev: devGet(), app: 'expense' }).then(function (r) {
+      if (r.state === 'in') { sess = r.sess; enter(r); return; }
       if (devGet()) devSet('');
       pinScreen(r.state, note || (r.forgot ? '番号の決め直しを、事務所に依頼しています。事務所から連絡があるまで、お待ちください。' : ''));
     }).catch(function (e) { if (e.message !== 'sess') show([card([el('p', { class: 'warn', text: e.shown || '開けませんでした。' })])]); });
@@ -83,8 +84,8 @@
       m.hidden = true;
       if (!/^\d{6}$/.test(p1.value)) { m.textContent = '数字6つを入れてください。'; m.hidden = false; return; }
       if (set && p1.value !== p2.value) { m.textContent = '2回の番号がちがいます。もう一度入れてください。'; m.hidden = false; return; }
-      api(set ? 'setPin' : 'login', { code: CODE, key: KEY, pin: p1.value, remember: keep.checked }, '確かめています')
-        .then(function (r) { sess = r.sess; devSet(r.dev || ''); home(); }).catch(function (e) { p1.value = ''; p2.value = ''; fail(m)(e); });
+      api(set ? 'setPin' : 'login', { code: CODE, key: KEY, pin: p1.value, remember: keep.checked, app: 'expense' }, '確かめています')
+        .then(function (r) { sess = r.sess; devSet(r.dev || ''); enter(r); }).catch(function (e) { p1.value = ''; p2.value = ''; fail(m)(e); });
     }
     function forgot() {
       var fm = msgBox();
