@@ -162,5 +162,5 @@
     document.body.appendChild(box);
     box.scrollTop = 0;
   }
-  window.QGuide = { open: function (t) { texts = t || {}; guide(); } };
+  window.QGuide = { open: function (t, faq) { texts = t || {}; if (faq) { if (!document.querySelector('.guide') && Array.isArray(texts.faq)) faqView(); } else guide(); } };
 })();

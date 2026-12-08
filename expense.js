@@ -249,10 +249,12 @@
   }
   function markCard(mk, g, old) {   // 経費になるかどうか：記号でひと目。くわしくは、質問アプリと同じ図解へ
     if (!mk || !mk.title) return old && old.title ? el('div', { class: 'note' }, [el('p', { text: old.title, style: 'font-weight:700' })]) : null;
-    var kids = [el('p', { class: 'mk-title', text: mk.title }),
-      el('div', { class: 'mk-row' }, (mk.marks || []).slice(0, 3).map(function (m) { return el('div', { class: 'mk ' + (['o', 'd', 'x'].indexOf(m[0]) >= 0 ? m[0] : 'd') }, [el('b', { text: String(m[1] || '') }), el('span', { text: String(m[2] || '') })]); }))];
-    if (g && g.guide && window.QGuide) kids.push(el('button', { class: 'soft mk-more', type: 'button', text: (mk.button || '') + ' ›', on: { click: function () { window.QGuide.open(g); } } }));
-    return el('div', { class: 'note mkcard' }, kids);
+    // 第4.7版：題だけを見せ、押すと開いて「経費の図解」「詳しく見る」が出る（記号の3つは、やめた）
+    var kids = [el('summary', { class: 'mk-title', text: mk.title })];
+    if (g && g.guide && window.QGuide) kids.push(el('div', { class: 'mk-btns' }, [
+      el('button', { class: 'soft mk-more', type: 'button', text: mk.button || '経費の図解', on: { click: function () { window.QGuide.open(g); } } }),
+      mk.more ? el('button', { class: 'soft mk-more', type: 'button', text: mk.more, on: { click: function () { window.QGuide.open(g, true); } } }) : null]));
+    return el('details', { class: 'note mkcard' }, kids);
   }
 
   // ───── はじめの画面（撮る・経費帳） ─────
@@ -328,15 +330,15 @@
       var n = r.notice;
       var yearSel = el('select', { on: { change: function () { year = yearSel.value; thumbs = {}; filter = ''; home(); } } }, r.years.map(function (y) { return el('option', { value: y, text: y + '年のレシート' }); }));
       yearSel.value = r.year;
-      show([
-        card([picker('レシートを撮る'), picker('写真をまとめて選ぶ', 'soft', true), tipsRow(r.tips)]),
-        el('p', { class: 'prog', id: 'prog', hidden: '' }),
-        el('div', { class: 'progbtn', id: 'progbtn', hidden: '' }, [picker('別のレシートを撮る', 'next'),
-          el('button', { type: 'button', class: 'soft', text: '読み取りを待つ', on: { click: function () { work.stay = true; prog(); } } })])].concat(newsCards).concat([
+      show(newsCards.concat([
         el('div', { class: 'sum' }, [
           el('div', {}, [el('b', { text: thisMonth.length + '枚' }), el('span', { text: Number(ym.slice(5)) + '月のレシート' })]),
           el('div', {}, [el('b', { text: yen(thisMonth.filter(inSum).reduce(function (s, i) { return s + i.amount; }, 0)) || '0円' }), el('span', { text: Number(ym.slice(5)) + '月の合計' })])]),
         el('div', { class: 'tiles' }, [tile('wait', '読み取り中', 'wait'), tile('ask', '入力が必要', 'pen'), tile('read', '確認中', 'eye'), tile('done', '確認済み', 'ok')]),
+        card([tipsRow(r.tips), picker('レシートを撮る', 'big'), picker('写真をまとめて選ぶ', 'soft big', true)]),   // 第4.7版：並びは 状況 → 注意 → 撮る（大きいボタン2つ）
+        el('p', { class: 'prog', id: 'prog', hidden: '' }),
+        el('div', { class: 'progbtn', id: 'progbtn', hidden: '' }, [picker('別のレシートを撮る', 'next'),
+          el('button', { type: 'button', class: 'soft', text: '読み取りを待つ', on: { click: function () { work.stay = true; prog(); } } })]),
         markCard(r.mark, r.guide, n),
         yearSel, list]), stay);
       prog(); loadThumbs(); pump();
@@ -376,9 +378,20 @@
       } };
   }
   function cancelBtn(it, m, text) {
-    return el('button', { class: 'soft', text: text || '取り消す（撮りまちがい・同じものを2回撮った）', on: { click: function () {
-      api('xCancel', { id: it.id }, '取り消しています').then(function (r) { put(r.item); home(true); sync(); }, function (e) { if (/見つかりません/.test(e.shown || '')) return home(); fail(m)(e); });   // 記録に無い1枚は、一覧を取り直す
-    } } });
+    // 第4.7版：まちがって押したときのために、いちど確かめる。「はい」のあとは、先に画面を直し、取り消しは裏で送る
+    var ask = el('div', { class: 'ask2', hidden: '' }, [el('p', { text: '取り消して良いですか？' }),
+      el('div', { class: 'progbtn' }, [
+        el('button', { type: 'button', class: 'soft', text: 'いいえ', on: { click: function () { ask.hidden = true; btn.hidden = false; } } }),
+        el('button', { type: 'button', text: 'はい', on: { click: function () {
+          var keep = it; put(Object.assign({}, it, { state: 'cancel' })); home(true);
+          api('xCancel', { id: it.id }, '', true).then(function (r) { put(r.item); redraw(); sync(); }, function (e) {
+            if (e.message === 'sess') return;
+            if (/見つかりません/.test(e.shown || '')) return home();   // 記録に無い1枚は、一覧を取り直す
+            put(keep); work.note = '取り消せませんでした。' + (e.shown || '') + '　お手数ですが、もう一度お願いします。'; redraw();
+          });
+        } } })])]);
+    var btn = el('button', { class: 'soft', text: text || '取り消す（撮りまちがい・同じものを2回撮った）', on: { click: function () { btn.hidden = true; ask.hidden = false; } } });
+    return el('div', {}, [btn, ask]);
   }
   function sync() {   // 裏で一覧を取り直す（二重の印など、ほかの1枚に関わる所を合わせる）
     api('xList', { year: year }, '', true).then(function (r) { if (work.sending || work.reading) return; data = r; if (document.getElementById('list')) home(true, true); }).catch(function () { });
