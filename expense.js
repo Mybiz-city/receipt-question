@@ -139,7 +139,7 @@
   function secs() { return t0 ? '　' + Math.max(1, Math.round((Date.now() - t0) / 1000)) + '秒' : ''; }
   function progText() {
     var waits = data ? data.items.filter(function (i) { return i.state === 'wait'; }).length : 0;
-    if (work.sending && sendOne && work.total === 1) return '読み取っています' + secs();
+    if (work.sending && sendOne && work.total === 1) return '読み取っています（15〜20秒ほど）' + secs();
     if (work.sending) return '写真を送っています（' + (work.total - work.sending + 1) + '／' + work.total + '枚目）　このまま、お待ちください';
     if (work.reading && waits) return '読み取っています（残り ' + waits + '枚）' + secs();
     return work.note;
@@ -149,6 +149,8 @@
     if (busy && !tick) { t0 = Date.now(); tick = setInterval(prog, 1000); }
     if (!busy && tick) { clearInterval(tick); tick = null; t0 = 0; }
     if (p) { var t = progText(); p.textContent = t; p.hidden = !t; p.className = 'prog' + (busy ? ' busy' : ''); }
+    var pb = document.getElementById('progbtn');   // 第4.5版：1枚を読んでいるあいだ、待つか・次を撮るかを選べる
+    if (pb) pb.hidden = !(work.sending && sendOne && work.total === 1 && !work.stay);
   }
   function put(item) {   // 一覧の中の1枚を差し替える（無ければ先頭に足す）
     var i = data.items.findIndex(function (x) { return x.id === item.id; });
@@ -161,7 +163,7 @@
     if (!files.length) return;
     var running = sendQ.length > 0 || work.sending > 0;
     sendQ = sendQ.concat(files); work.total += files.length; work.sending += files.length; work.note = '';
-    sendOne = !running && single;   // 1枚だけ撮ったときは、読み取りの結果をすぐ見せる
+    sendOne = !running && single; work.stay = false;   // 1枚だけ撮ったときは、読み取りの結果をすぐ見せる
     prog();
     if (!running) { sendBad = 0; sendLast = ''; return sendNext(); }
   }
@@ -327,7 +329,9 @@
       yearSel.value = r.year;
       show([
         card([picker('レシートを撮る'), picker('写真をまとめて選ぶ', 'soft', true), tipsRow(r.tips)]),
-        el('p', { class: 'prog', id: 'prog', hidden: '' })].concat(newsCards).concat([
+        el('p', { class: 'prog', id: 'prog', hidden: '' }),
+        el('div', { class: 'progbtn', id: 'progbtn', hidden: '' }, [picker('別のレシートを撮る', 'next'),
+          el('button', { type: 'button', class: 'soft', text: '読み取りを待つ', on: { click: function () { work.stay = true; prog(); } } })])].concat(newsCards).concat([
         el('div', { class: 'sum' }, [
           el('div', {}, [el('b', { text: thisMonth.length + '枚' }), el('span', { text: Number(ym.slice(5)) + '月のレシート' })]),
           el('div', {}, [el('b', { text: yen(thisMonth.filter(inSum).reduce(function (s, i) { return s + i.amount; }, 0)) || '0円' }), el('span', { text: Number(ym.slice(5)) + '月の合計' })])]),

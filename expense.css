@@ -89,3 +89,8 @@ button.back{position:-webkit-sticky;position:sticky;bottom:calc(12px + env(safe-
 details.gone{margin:18px 0 0}
 details.gone>summary{cursor:pointer;color:var(--sub,#6b7780);font-size:14px;padding:10px 4px}
 details.gone>.rcpt{margin-top:8px}
+
+/* 第4.5版：読み取り中に、次を撮るか・待つかを選ぶ */
+.progbtn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.progbtn[hidden]{display:none}
+.progbtn>.shoot,.progbtn>button{margin:0;font-size:15px;padding:12px 8px;border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center}
