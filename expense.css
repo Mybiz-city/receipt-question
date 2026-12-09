@@ -115,6 +115,7 @@ details.gone>.rcpt{margin-top:8px}
 .progbtn>.shoot,.progbtn>button{margin:0;font-size:15px;padding:12px 8px;border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center}
 /* 事務所：第4.11版（スマホの幅・拡大） */
 .pop img.soft{filter:blur(1.5px)}
+.xo .xsum{font-size:15px;font-weight:700;margin:4px 0 6px}
 .xo .xhead{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:15px}
 .xo .st{font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;background:#EEF3F2;color:var(--sub)}
 .xo .st.read{background:var(--coral-soft);color:#B4523F}

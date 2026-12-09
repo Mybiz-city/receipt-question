@@ -1,4 +1,4 @@
-// 経費アプリ 第4.11版（事務所の画面）。ログインは、質問アプリの事務所と同じ（パスワード＋認証アプリの6桁）。
+// 経費アプリ 第5版（事務所の画面）。ログインは、質問アプリの事務所と同じ（パスワード＋認証アプリの6桁）。
 // 文字はすべて textContent で入れる。
 (function () {
   'use strict';
@@ -61,16 +61,17 @@
   // 決まり：ボタンは、出たり消えたりさせない。いつも同じ場所に出し、何も無ければ「表示するものがありません」と知らせる
   function clients() {
     api('xoClients').then(function (r) {
+      var nc = !!r.nocheck;
       var rows = r.clients.map(function (c) {
-        var n = c.count || {}, todo = (n.read || 0) + (n.fix || 0);
+        var n = c.count || {}, todo = nc ? (n.fix || 0) : (n.read || 0) + (n.fix || 0);
         return el('tr', {}, [el('td', { text: c.name }),
-          el('td', { text: String(todo), class: todo ? 'flag' : null }), el('td', { text: String(n.done || 0) }),
+          el('td', { text: String(todo), class: todo ? 'flag' : null }), el('td', { text: String((n.done || 0) + (nc ? (n.read || 0) : 0)) }),
           el('td', { text: String(n.wait || 0) }), el('td', { text: (n.last || '').slice(0, 10) }),
           el('td', {}, [el('button', { class: 'small', text: '開く', on: { click: function () { items(c.code, r.year); } } })])]);
       });
       show([el('div', { class: 'card' }, [el('h1', { text: 'スマホで撮ったレシート' }),
-        el('p', { class: 'sub', text: '科目と消費税を決めて「確かめた」を押すと、顧問先の経費帳に科目が出ます。月の分が全部済んだら「完了を報告する」を押します。' }),
-        tbl('', ['顧問先', '確かめる前', '確かめた', '読み取り待ち', '最後に届いた日', ''], rows)])]);
+        el('p', { class: 'sub', text: nc ? '科目と消費税は、AI補助簿と検算で決めます。ここでは、届いた写真と読み取りを見て、月の分がそろったら「完了を報告する」を押します。' : '科目と消費税を決めて「確かめた」を押すと、顧問先の経費帳に科目が出ます。月の分が全部済んだら「完了を報告する」を押します。' }),
+        tbl('', nc ? ['顧問先', '入力待ち', '受付済み', '読み取り待ち', '最後に届いた日', ''] : ['顧問先', '確かめる前', '確かめた', '読み取り待ち', '最後に届いた日', ''], rows)])]);
     }).catch(function () {});
   }
 
@@ -112,9 +113,11 @@
   function items(code, year, onlyTodo, note, stay) {
     api('xoItems', { code: code, year: year }).then(function (r) {
       var todoN = r.items.filter(function (i) { return i.state === 'read' || i.state === 'fix'; }).length;
-      if (onlyTodo == null) onlyTodo = todoN > 0;
+      var nc = !!r.nocheck;
+      if (nc) todoN = r.items.filter(function (i) { return i.state === 'fix'; }).length;
+      if (onlyTodo == null) onlyTodo = !nc && todoN > 0;
       var reload = function (n) { items(code, year, onlyTodo, n, true); };
-      var shown = r.items.filter(function (i) { return onlyTodo ? (i.state === 'read' || i.state === 'fix') : true; });
+      var shown = r.items.filter(function (i) { return onlyTodo ? (i.state === 'fix' || (!nc && i.state === 'read')) : true; });
       var m = el('p', { class: 'done', hidden: '' });
       if (note) say(m, note.text, note.bad);
       // 送る文面（LINE・メールに貼る）。アプリを開かない顧問先にも、完了と原本の案内が届くように
@@ -148,18 +151,18 @@
           r.waits ? el('p', { class: 'warn', text: '読み取り待ちが ' + r.waits + '枚 あります。済むまで、完了の報告はできません（鍵・通信・時間のトリガーを確かめてください）。' }) : null,
           r.undated ? el('p', { class: 'warn', text: '日付が入っていないレシートが ' + r.undated + '枚 あります（どの月にも入っていません）。顧問先の入力を待つか、ここで日付を入れて確かめてください。' }) : null,
           el('div', { class: 'f' }, [years,
-            el('button', { class: 'small soft', text: onlyTodo ? '全部を見る' : '確かめる前だけを見る', on: { click: function () { items(code, year, !onlyTodo); } } }),
-            el('button', { class: 'small', text: 'CSVを出す（確かめたもの）', on: { click: function () { csv(code, year, false, m); } } }),
-            el('button', { class: 'small soft', text: 'CSVを出す（確かめる前も含む）', on: { click: function () { csv(code, year, true, m); } } })]),
+            el('button', { class: 'small soft', text: onlyTodo ? '全部を見る' : nc ? '入力待ちだけを見る' : '確かめる前だけを見る', on: { click: function () { items(code, year, !onlyTodo); } } }),
+            el('button', { class: 'small', text: nc ? 'CSVを出す（受付済み）' : 'CSVを出す（確かめたもの）', on: { click: function () { csv(code, year, false, m); } } }),
+            el('button', { class: 'small soft', text: nc ? 'CSVを出す（入力待ちも含む）' : 'CSVを出す（確かめる前も含む）', on: { click: function () { csv(code, year, true, m); } } })]),
           el('h2', { class: 'sec', text: '月別の集計と、完了の報告（金額は税込）' }),
-          tbl('mon', ['月', '提出期限', '枚数', '確かめる前', '確かめた', '期限後', '経費の合計', '完了の報告', '顧問先の画面に出た日', ''], monthRows),
+          tbl('mon', ['月', '提出期限', '枚数', nc ? '入力待ち' : '確かめる前', nc ? '受付済み' : '確かめた', '期限後', '経費の合計', '完了の報告', '顧問先の画面に出た日', ''], monthRows),
           r.months.length ? null : el('p', { class: 'sub', text: '表示するものがありません。' }),
           el('h2', { class: 'sec', text: '顧問先へ送る文面（LINE・メールに貼る）' }),
           el('div', { class: 'f' }, [
             el('button', { class: 'small', text: '案内の文面をコピー（URLつき）', on: { click: function () { text('invite'); } } }), code6,
             el('button', { class: 'small soft', text: '入力のお願いの文面をコピー', on: { click: function () { text('ask'); } } })]),
           box,
-          el('h2', { class: 'sec', text: 'レシート（確かめる前 ' + todoN + '枚 ／ 全部 ' + r.items.length + '枚）' })].concat(
+          el('h2', { class: 'sec', text: 'レシート（' + (nc ? '入力待ち ' : '確かめる前 ') + todoN + '枚 ／ 全部 ' + r.items.length + '枚）' })].concat(
           shown.length ? shown.map(function (it) { return one(r, it, reload); }) : [el('p', { class: 'sub', text: '表示するものがありません。' })]))], stay);
       var early = shown.filter(function (i) { return i.state !== 'cancel'; }).slice(0, 8).map(function (i) { return i.id; });
       function ahead() {   // 大きい写真を、開く前に裏で取っておく（上から8枚）
@@ -178,19 +181,28 @@
       })();
     }).catch(function () {});
   }
+  function qline(it, r) {   // 質問アプリでの様子
+    var q = it.q, a = q && q.answer;
+    if (!r.qapp) return '';
+    if (!q) return it.need ? '質問アプリ：次に質問アプリの事務所の画面を開いたとき、質問に入ります' : '';
+    var t = a ? [a.what, a.memo].filter(Boolean).join('／') || (a.delegated ? '任せたい' : 'お答えなし') : '';
+    if (a) return '質問アプリ：顧問先の答え「' + t + '」' + (a.percent == null ? '' : '　事業 ' + a.percent + '％') + (q.final ? '' : '（まだ送信の前）');
+    return q.status === 'sent' ? '質問アプリ：顧問先に聞いている（期限 ' + md(q.due) + '）' : q.status === 'skip' ? '質問アプリ：聞かないことにした' : '質問アプリ：質問の候補（まだ送っていない）';
+  }
   function one(r, it, reload) {
     var read = it.read || {}, x = it.x || {}, m = el('p', { class: 'warn', hidden: '' });
     var pic = el('img', { class: 'pic', alt: '', 'data-id': it.id, on: { click: function () { pop(r.code, it.id); } } });
     if (pics[r.code + it.id]) pic.src = pics[r.code + it.id];
-    var state = { wait: '読み取り待ち', fix: '顧問先の入力待ち（読めなかった）', read: '確かめる前', done: '確かめた', cancel: '取り消し（' + (it.cancelBy || '顧問先') + '）' }[it.state];
+    var state = { wait: '読み取り待ち', fix: '顧問先の入力待ち（読めなかった）', read: r.nocheck ? '受付済み' : '確かめる前', done: '確かめた', cancel: '取り消し（' + (it.cancelBy || '顧問先') + '）' }[it.state];
     var info = ['受付 ' + it.at.slice(0, 16).replace('T', ' '), read.kind, read.content, read.invoice_no ? 'インボイス ' + read.invoice_no : 'インボイス番号なし',
-      read.tax_basis ? '税の決め方：' + read.tax_basis + (read.tax_clear === false ? '（迷いあり）' : '') : '', read.persons ? read.persons + '名' : '', read.pay && read.pay !== '不明' ? read.pay : '', read.handwritten ? '手書き' : ''].filter(Boolean).join('　／　');
+      read.tax_basis ? '税の決め方：' + read.tax_basis + (read.tax_clear === false ? '（迷いあり）' : '') : '', read.persons ? read.persons + '名' : '', read.pay && read.pay !== '不明' ? read.pay : '', read.handwritten ? '手書き' : '', it.src === 'LINE' ? '公式LINEで届いた' : ''].filter(Boolean).join('　／　');
     var flags = [(it.dup || []).length ? '二重の疑い：' + it.dup.join('・') + ' と同じ日付・店・金額' : '',
       x.late ? '提出期限（取引の月の翌月末日）のあとに届いた' : '',
       read.memo ? '要確認：手書きメモ・出金伝票（領収書なし・インボイス登録なし）。経費にするか、消費税の扱いを確かめる' : '',
       x.card ? 'カード払いの表示あり（カードの明細と二重にならないように）' : '',
       it.ask && !it.need && !it.who ? '質問の候補：' + (it.ask === 'gift' ? '贈答品' : '飲食（1人あたり税込1万円を超える）') + '。相手の名前を聞くかどうかを決める' : '',
-      it.need && !it.who ? '顧問先に、相手の名前と目的を聞いている（期限 ' + md(x.due) + '）' : '',
+      it.need && !it.who && !r.qapp ? '顧問先に、相手の名前と目的を聞いている（期限 ' + md(x.due) + '）' : '',
+      qline(it, r),
       x.overdue ? '回答の期限切れ：お答えがありません（経費に入れない処理ができます）' : '',
       it.lastErr ? '読み取りの失敗（' + (it.tries || 0) + '回目）：' + it.lastErr : '',
       read.note ? 'AIのメモ：' + read.note : '',
@@ -203,6 +215,14 @@
       ? [el('button', { class: 'small soft', text: '取り消しを戻す', on: { click: function () { api('xoCancel', { code: r.code, id: it.id, on: false }).then(function () { reload(); }).catch(fail0); } } })]
       : [why, el('button', { class: 'small soft', text: '取り消す（出力しない）', on: { click: function () { api('xoCancel', { code: r.code, id: it.id, reason: why.value }).then(function () { reload(); }).catch(fail0); } } })];
     if (it.state === 'wait' || it.state === 'cancel') return el('div', { class: 'xo' }, [pic, el('div', {}, kids.concat([m0, el('div', { class: 'f' }, cancelRow)]))]);
+    if (r.nocheck && it.state !== 'done') {   // 第5版：担当者は確かめない。読み取りの中身を見るだけ（科目はAIの案。決めるのは検算）
+      var sum = [it.date ? it.date.replace(/-/g, '/') : '日付なし', it.payee || '店名なし', it.amount == null ? '金額なし' : yen(it.amount), read.account ? '科目の案：' + read.account : '',
+        TAX.map(function (t) { return read[t[0]] ? t[1] + ' ' + yen(read[t[0]]) : ''; }).filter(Boolean).join('・'), x.unreg ? 'インボイス未登録' + (x.unregNote ? '（' + x.unregNote + '）' : '') : '', it.who ? '顧問先のメモ：' + it.who : ''].filter(Boolean).join('　／　');
+      kids.splice(1, 0, el('p', { class: 'xsum', text: sum }));
+      var mq = el('p', { class: 'warn', hidden: '' });
+      var askBtn = it.state === 'read' ? el('button', { class: 'small soft', text: it.need ? '質問アプリで聞く印を外す' : '質問アプリで聞く（印を付ける）', on: { click: function () { api('xoAsk', { code: r.code, id: it.id, on: !it.need }).then(function () { reload(); }).catch(function (e) { if (e.message !== 'sess') { mq.textContent = e.message; mq.hidden = false; } }); } } }) : null;
+      return el('div', { class: 'xo' }, [pic, el('div', {}, kids.concat([mq, askBtn ? el('div', { class: 'f' }, [askBtn]) : null, m0, el('div', { class: 'f' }, cancelRow)]))]);
+    }
     var d = el('input', { class: 'w1', type: 'date' }), p = el('input', { class: 'w2', type: 'text', maxlength: '60' }), a = el('input', { class: 'w3', type: 'text', inputmode: 'numeric' });
     d.value = it.date || ''; p.value = it.payee || ''; a.value = it.amount == null ? '' : it.amount;
     var acc = el('select', { class: 'w4' }, [el('option', { value: '', text: 'えらぶ' })].concat(r.accounts.map(function (n) { return el('option', { value: n, text: n }); })));
@@ -230,7 +250,7 @@
           api('xoConfirm', { code: r.code, id: it.id, date: d.value, payee: p.value, amount: Number(String(a.value).replace(/,/g, '')), account: acc.value, tax: t, memo: memo.value, who: who.value, unregistered: unreg.checked })
             .then(function () { reload(); }).catch(fail);
         } } }),
-        el('button', { class: 'small soft', text: it.need ? '顧問先に聞くのをやめる' : '顧問先に聞く（相手の名前と目的）', on: { click: function () { api('xoAsk', { code: r.code, id: it.id, on: !it.need }).then(function () { reload(); }).catch(fail); } } })]));
+        el('button', { class: 'small soft', text: r.qapp ? (it.need ? '質問アプリで聞く印を外す' : '質問アプリで聞く（印を付ける）') : it.need ? '顧問先に聞くのをやめる' : '顧問先に聞く（相手の名前と目的）', on: { click: function () { api('xoAsk', { code: r.code, id: it.id, on: !it.need }).then(function () { reload(); }).catch(fail); } } })]));
     kids.push(m0, el('div', { class: 'f' }, cancelRow));
     return el('div', { class: 'xo' + (locked ? ' done' : '') }, [pic, el('div', {}, kids)]);
   }

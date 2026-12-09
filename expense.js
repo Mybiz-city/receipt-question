@@ -272,13 +272,13 @@
     if (it.state === 'cancel') return ['取り消し済み', 'gray'];
     if (it.state === 'done') return (data.off || []).indexOf(it.account) >= 0 ? ['経費に入れない', 'gray'] : [it.account || '確認済み', 'ok'];
     if (it.need) return ['お相手の名前をお願いします', 'ask'];
-    return ['確認中', ''];
+    return data.nocheck ? ['受付済み', 'ok'] : ['確認中', ''];
   }
   function row(it) {
     var t = tag(it), im = el('img', { class: 'pic', alt: '', 'data-id': it.id });
     if (thumbs[it.id]) im.src = thumbs[it.id];
     if (pick) {   // 第4.8版：まとめて取り消す。押すと、えらぶ・はずす（確かめ済み・取り消し済みは、えらべない）
-      var can = it.state !== 'done' && it.state !== 'cancel', on = !!pick[it.id];
+      var can = it.state !== 'done' && it.state !== 'cancel' && !it.closed, on = !!pick[it.id];
       return el('button', { class: 'rcpt' + (on ? ' sel' : '') + (can ? '' : ' off'), type: 'button', disabled: can ? null : '', 'aria-pressed': on ? 'true' : 'false', on: { click: function () { if (on) delete pick[it.id]; else pick[it.id] = 1; home(true, true); } } }, [
         el('span', { class: 'chk', text: on ? '✓' : '' }), im, el('span', { class: 'body' }, [
           el('span', { class: 'name', text: it.payee || (it.state === 'wait' ? '（読み取り中）' : '（お店の名前が読めませんでした）') }),
@@ -340,7 +340,7 @@
           el('span', { text: n + '枚' + (k === 'w' ? '' : '　' + yen(sum)) })]));
         if (k.length === 7) {
           var rep = (r.reports || {})[k], dl = deadline(k);
-          if (rep) kids.push(el('p', { class: 'msub', text: '確認が終わりました（' + day(rep.at) + '）。原本は、捨てずに保管してください。' }));
+          if (rep) kids.push(el('p', { class: 'msub', text: (data.nocheck ? '処理が済みました（' : '確認が終わりました（') + day(rep.at) + '）。原本は、捨てずに保管してください。' }));
           else if (r.today <= dl) kids.push(el('p', { class: 'msub', text: fill(tx.deadline, { '月': Number(k.slice(5)) + '月', '日': day(dl) }) }));
         }
         return kids.concat(items.map(row));
@@ -359,7 +359,8 @@
         el('div', { class: 'sum' }, [
           el('div', {}, [el('b', { text: thisMonth.length + '枚' }), el('span', { text: Number(ym.slice(5)) + '月のレシート' })]),
           el('div', {}, [el('b', { text: yen(thisMonth.filter(inSum).reduce(function (s, i) { return s + i.amount; }, 0)) || '0円' }), el('span', { text: Number(ym.slice(5)) + '月の合計' })])]),
-        el('div', { class: 'tiles' }, [tile('wait', '読み取り中', 'wait'), tile('ask', '入力が必要', 'pen'), tile('read', '確認中', 'eye'), tile('done', '確認済み', 'ok')]),
+        el('div', { class: 'tiles' }, r.nocheck ? [tile('wait', '読み取り中', 'wait'), tile('ask', '入力が必要', 'pen'), tile('read', '受付済み', 'ok')]
+          : [tile('wait', '読み取り中', 'wait'), tile('ask', '入力が必要', 'pen'), tile('read', '確認中', 'eye'), tile('done', '確認済み', 'ok')]),
         card([tipsRow(r.tips), picker('レシートを撮る', 'big'), picker('写真をまとめて選ぶ', 'soft big', true)]),   // 第4.7版：並びは 状況 → 注意 → 撮る（大きいボタン2つ）
         el('p', { class: 'prog', id: 'prog', hidden: '' }),
         el('p', { class: 'prognote', id: 'prognote', hidden: '', text: '※取り込み中も別のレシートを撮れます' }),
@@ -458,6 +459,10 @@
         it.who ? el('p', { class: 'sub', text: 'メモ：' + it.who }) : null,
         el('p', { class: 'done', text: off ? '担当者が確かめました。このレシートは、経費に入れていません。' : '担当者が確かめました。科目：' + it.account }),
         el('p', { class: 'sub', text: tx.after || '直したいとき・分からないときは、事務所へご連絡ください。' }), backBtn());
+    } else if (it.closed) {   // 第5版：完了を報告した月の分は、直せない
+      kids.push(el('p', { class: 'big', text: it.payee }), el('p', { text: day(it.date) + '　' + yen(it.amount) }),
+        el('p', { class: 'done', text: '処理が済みました。' }),
+        el('p', { class: 'sub', text: '直したいとき・分からないときは、事務所へご連絡ください。' }), backBtn());
     } else {
       var f = fields(it, m);
       if (it.dup.length) kids.push(el('p', { class: 'warn', text: '同じ日付・同じお店・同じ金額のレシートが、もう1枚あります。同じものを2回撮っていたら、片方を取り消してください。別の買い物なら、そのままで大丈夫です。' }));

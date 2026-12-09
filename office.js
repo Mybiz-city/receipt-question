@@ -70,7 +70,7 @@
       var rows = r.clients.map(function (c) {
         var state = !c.issued ? 'URLなし' : c.forgot ? '番号の決め直しの依頼あり（' + c.forgot.slice(5, 16).replace('T', ' ') + '）' : c.stopped ? '停止中（番号ちがい10回）' : c.expires < r.today ? 'URLの期限切れ' : !c.hasPin ? '番号を決める前' : '利用中';
         var sends = (c.sends || []).filter(function (x) { return !x.settled; }).map(function (x) {
-          return el('div', {}, [document.createTextNode(x.wd + '分　期限 ' + x.due + '　残り ' + x.left + '件'),
+          return el('div', {}, [document.createTextNode(String(x.wd).replace(/s$/, '（スマホ撮影）') + '分　期限 ' + x.due + '　残り ' + x.left + '件'),
             x.lastText ? el('button', { class: 'small', text: '最後の知らせをコピー', on: { click: function (ev) { copy(x.lastText, ev.currentTarget, '最後の知らせをコピー'); } } }) : null]);
         });
         return el('tr', {}, [
@@ -165,7 +165,7 @@
       var ask = el('input', { type: 'checkbox', 'aria-label': '顧問先へ質問' }); ask.checked = it.ask !== false; if (locked || w.status === 'sent') ask.disabled = true;
       sels[it.seq] = { sel: sel, pct: pct, ask: ask };
       var a = it.answer;
-      return el('tr', { class: it.ng ? 'ng' : it.high ? 'hi' : '' }, [el('td', { class: 'nw ck' }, [ask]), el('td', { class: 'nw', text: String(it.seq) }),
+      return el('tr', { class: it.ng ? 'ng' : it.high ? 'hi' : '' }, [el('td', { class: 'nw ck' }, [ask]), el('td', { class: 'nw', text: w.phone ? '20' + String(it.seq).slice(0, 2) + '-' + ('000' + it.seq % 100000).slice(-4) : String(it.seq) }),
         el('td', {}, [el('div', { class: 'nw', text: it.date ? it.date.replace(/-/g, '/') : '（日付なし）' }),
           el('div', {}, [it.payee, it.content, it.amount == null ? '' : Number(it.amount).toLocaleString('ja-JP') + '円'].filter(Boolean).map(function (t) { return el('span', { class: 'nw', text: t + '　' }); }))]),
         el('td', { class: 'ronten' }, it.high || it.ng ? [it.high ? el('div', {}, [el('span', { class: 'tag hi', text: '1万円超' })]) : null, it.ng ? el('div', {}, [el('span', { class: 'tag ng', text: 'プライベート確認' })]) : null] : [document.createTextNode('—')]),
@@ -175,7 +175,7 @@
     });
     var state = w.settled ? '期限切れで確定 ' + day(w.settled) : w.submitted ? '回答済み ' + day(w.submitted) : w.status === 'sent' ? '答え待ち（期限 ' + jday(w.limit) + '）' : '下書き（まだ送っていません）';
     var card = el('div', { class: 'card' }, [
-      el('h2', { text: 'スキャン作業日：' + ymd(w.workdate) + '　' + state }),
+      el('h2', { text: (w.phone ? 'スマホ撮影（経費アプリ）：' + ymd(w.workdate) + ' にまとめた分' : 'スキャン作業日：' + ymd(w.workdate)) + '　' + state }),
       el('table', {}, [el('tr', {}, ['顧問先へ質問', '番号', 'レシート情報', '論点', '分類', '質問', '回答期限切れの処理', 'お答え'].map(function (h) { return el('th', { text: h }); }))].concat(rows)),
       w.lastText && !locked ? el('div', {}, [el('p', { class: 'sub', text: '最後の知らせの文（期限の2日前に用意しました）' }),
         el('button', { class: 'small', text: '最後の知らせをコピー', on: { click: function (ev) { copy(w.lastText, ev.currentTarget, '最後の知らせをコピー'); } } })]) : null,
