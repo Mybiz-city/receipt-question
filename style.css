@@ -236,3 +236,14 @@ body.office span.nw{white-space:nowrap;display:inline-block}
 .fq-h{font-weight:700;margin:2px 0}.fq-s{font-size:13px;color:var(--text)}
 .fq-more{font-size:13px;color:var(--sub)}.fq-more summary{color:#00806C;cursor:pointer;font-size:12px;margin:2px 0}
 .fq-li{font-size:14px}
+/* 第26.4版：割合のドラム（5％きざみ。上下に回してえらぶ） */
+.drum{height:90px;width:11.5em;overflow-y:scroll;scroll-snap-type:y mandatory;border:2px solid var(--line);border-radius:12px;background:#fff;scrollbar-width:none;overscroll-behavior:contain;
+  background-image:linear-gradient(#e2f2ee,#e2f2ee);background-size:100% 30px;background-position:0 30px;background-repeat:no-repeat;background-attachment:local,scroll}
+.drum{background-attachment:scroll}
+.drum::-webkit-scrollbar{display:none}
+.drum:focus{outline:0;border-color:var(--sky)}
+.drum div{height:30px;line-height:30px;text-align:center;font-size:14px;color:#9aa9a6;scroll-snap-align:center;white-space:nowrap;cursor:pointer}
+.drum div.pad{scroll-snap-align:none;cursor:default}
+.drum div.on{color:var(--text);font-weight:700;font-size:15px}
+.drum.off{overflow:hidden;opacity:.6}
+.drum.off div{cursor:default}

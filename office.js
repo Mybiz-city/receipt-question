@@ -164,8 +164,8 @@
     }).catch(function () {});
   }
 
-  function status(code, sent) {   // sent：送った直後の結果（送る文を上に出す）
-    api('oStatus', { code: code }).then(function (r) {
+  function status(code, sent, pre) {   // sent：送った直後の結果（送る文を上に出す）。pre：もう手元にある中身（取り直さない）
+    (pre ? Promise.resolve(pre) : api('oStatus', { code: code })).then(function (r) {
       var code6 = el('input', { type: 'text', inputmode: 'numeric', maxlength: '10', autocomplete: 'off', placeholder: '認証アプリの6桁' });
       var m = el('p', { class: 'warn', hidden: '' }), need = !lastList || lastList.needTotp;
       function reopen(wd) {
@@ -180,8 +180,8 @@
       if (!r.works.length) kids.push(el('p', { class: 'sub', text: '領収書の質問は、まだありません（ReceiptScan で保留にして出力すると出ます）。' }));
       if (sent) {
         var sta = el('textarea', { readonly: '', rows: '8' }); sta.value = sent.message;
-        kids.push(el('div', { class: 'card' }, [el('p', { class: 'done', text: '送りました（' + sent.n + '件、期限 ' + jday(sent.due) + '）。顧問先のページに出ています。' + (sent.registered ? '' : 'この顧問先は、まだURLを作っていません。一覧で「URLを作る」を押してください。') }),
-          el('h2', { text: '知らせの文（公式LINEの自動送信につなぐまでは、貼って送ります）' }), sta,
+        kids.push(el('div', { class: 'card' }, [el('p', { class: 'done', text: '顧問先のページに出しました（' + sent.n + '件、期限 ' + jday(sent.due) + '）。顧問先への知らせは、まだ送っていません。下の文をコピーして、公式LINEで送ってください。' + (sent.registered ? '' : 'この顧問先は、まだURLを作っていません。一覧で「URLを作る」を押してください。') }),
+          el('h2', { text: '顧問先へ送る知らせの文（公式LINEに貼って送ります）' }), sta,
           el('button', { class: 'small', text: '文をコピー', on: { click: function (ev) { sta.select(); copy(sent.message, ev.currentTarget, '文をコピー'); } } })]));
       }
       var cards = r.works.map(function (w) { return workCard(r, w, reopen); });
@@ -213,36 +213,57 @@
 
   // 第26版：作業日ごとのカード。お答えがないときの処理と期限をセットして、プレビューしてから送る
   function fbLabel(a) { return a.fb === '割合' ? '割合 ' + a.percent + '％' : a.fb; }
+  // 割合のドラム：0〜100％を5％きざみで、上下に回してえらぶ（0％＝私用、100％＝全額を経費）
+  function drum(val, corp, off) {
+    var H = 30, vals = [], cur = Math.max(0, Math.min(100, Math.round((val == null ? 100 : val) / 5) * 5)), rows = [];
+    for (var v = 0; v <= 100; v += 5) vals.push(v);
+    var box = el('div', { class: 'drum' + (off ? ' off' : ''), tabindex: off ? '-1' : '0', role: 'listbox', 'aria-label': '事業の割合（5％きざみ）' });
+    function mark() { rows.forEach(function (d, i) { d.className = vals[i] === cur ? 'on' : ''; }); }
+    function go(v, smooth) { cur = Math.max(0, Math.min(100, v)); mark(); var top = (cur / 5) * H; if (box.scrollTo) box.scrollTo({ top: top, behavior: smooth ? 'smooth' : 'auto' }); else box.scrollTop = top; }
+    box.appendChild(el('div', { class: 'pad' }));
+    vals.forEach(function (v) {
+      var d = el('div', { text: v + '％' + (v === 0 ? (corp ? '（役員の負担）' : '（私用）') : v === 100 ? '（全額を経費）' : '') });
+      if (!off) d.addEventListener('click', function () { go(v, true); });
+      rows.push(d); box.appendChild(d);
+    });
+    box.appendChild(el('div', { class: 'pad' }));
+    var ready = false;
+    box.addEventListener('scroll', function () { if (!ready) return; var v = Math.round(box.scrollTop / H) * 5; if (v !== cur && v >= 0 && v <= 100) { cur = v; mark(); } });
+    if (!off) box.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowUp') { ev.preventDefault(); go(cur - 5); } else if (ev.key === 'ArrowDown') { ev.preventDefault(); go(cur + 5); }
+    });
+    mark();
+    (function place(n) { if (box.isConnected && box.clientHeight) { box.scrollTop = (cur / 5) * H; setTimeout(function () { ready = true; }, 60); } else if (n < 200) setTimeout(function () { place(n + 1); }, 30); })(0);
+    box.value = function () { return cur; };
+    return box;
+  }
+  function fbToPct(it) { return it.fb === '私用' ? 0 : it.fb === '割合' ? (it.pct == null ? 50 : it.pct) : 100; }   // 「担当者がもう一度見る」は、リストをやめたので 100％ から
   function workCard(r, w, reopen) {   // 作業日ごとの表。送るボタンは、ページのいちばん下（事業供用割合の下）にまとめる
     var locked = !!w.submitted, sels = {};
     var rows = w.items.map(function (it) {
-      var sel = el('select', {}), pct = el('input', { type: 'number', min: '0', max: '100', step: '5', style: 'width:5em' });
-      r.fbs.forEach(function (f) { var o = el('option', { value: f, text: f === '私用' && r.corp ? '私用（役員の負担）' : f }); if (f === it.fb) o.selected = true; sel.appendChild(o); });
-      pct.value = it.pct == null ? 50 : it.pct; pct.hidden = it.fb !== '割合';
-      sel.addEventListener('change', function () { pct.hidden = sel.value !== '割合'; });
-      if (locked) { sel.disabled = true; pct.disabled = true; }
+      var dr = drum(fbToPct(it), r.corp || w.corp, locked);
       var ask = el('input', { type: 'checkbox', 'aria-label': '顧問先へ質問' }); ask.checked = it.ask !== false; if (locked || w.status === 'sent') ask.disabled = true;
-      sels[it.seq] = { sel: sel, pct: pct, ask: ask };
+      sels[it.seq] = { dr: dr, ask: ask };
       var a = it.answer;
       return el('tr', { class: it.ng ? 'ng' : it.high ? 'hi' : '' }, [el('td', { class: 'nw ck' }, [ask]), el('td', { class: 'nw', text: String(it.seq) }),
         el('td', {}, [el('div', { class: 'nw', text: it.date ? it.date.replace(/-/g, '/') : '（日付なし）' }),
           el('div', {}, [it.payee, it.content, it.amount == null ? '' : Number(it.amount).toLocaleString('ja-JP') + '円'].filter(Boolean).map(function (t) { return el('span', { class: 'nw', text: t + '　' }); }))]),
         el('td', { class: 'ronten' }, it.high || it.ng ? [it.high ? el('div', {}, [el('span', { class: 'tag hi', text: '1万円超' })]) : null, it.ng ? el('div', {}, [el('span', { class: 'tag ng', text: 'プライベート確認' })]) : null] : [document.createTextNode('—')]),
         el('td', { class: 'nw', text: it.kind || '（分類なし）' }),
-        el('td', { text: it.question }), el('td', {}, [sel, pct]),
+        el('td', { text: it.question }), el('td', {}, [dr]),
         el('td', { class: 'nw', text: !a ? '（まだ）' : a.delegated ? '任せたい（' + fbLabel(a) + '）' : a.auto ? '期限切れ（' + fbLabel(a) + '）' : (a.percent == null ? '' : a.percent + '％ ') + (a.skipped ? '（お答えなし）' : [a.what, a.memo].filter(Boolean).join(' ／ ')) })]);
     });
     var state = w.settled ? '期限切れで確定 ' + day(w.settled) : w.submitted ? '回答済み ' + day(w.submitted) : w.status === 'sent' ? '答え待ち（期限 ' + jday(w.limit) + '）' : '下書き（まだ送っていません）';
     var card = el('div', { class: 'card' }, [
       el('h2', { text: 'スキャン作業日：' + ymd(w.workdate) + '　' + state }),
-      el('table', {}, [el('tr', {}, ['顧問先へ質問', '番号', 'レシート情報', '論点', '分類', '質問', '回答期限切れの処理', 'お答え'].map(function (h) { return el('th', { text: h }); }))].concat(rows)),
+      el('table', {}, [el('tr', {}, ['顧問先へ質問', '番号', 'レシート情報', '論点', '分類', '質問', '回答期限切れの処理（事業の割合）', 'お答え'].map(function (h) { return el('th', { text: h }); }))].concat(rows)),
       w.lastText && !locked ? el('div', {}, [el('p', { class: 'sub', text: '最後の知らせの文（期限の2日前に用意しました）' }),
         el('button', { class: 'small', text: '最後の知らせをコピー', on: { click: function (ev) { copy(w.lastText, ev.currentTarget, '最後の知らせをコピー'); } } })]) : null,
       w.submitted ? reopen(w.workdate) : null]);
     card.locked = locked; card.w = w;
     card.picked = function () {
       var items = {};
-      Object.keys(sels).forEach(function (k) { items[k] = { fb: sels[k].sel.value, pct: sels[k].sel.value === '割合' ? Number(sels[k].pct.value) : null, ask: sels[k].ask.checked }; });
+      Object.keys(sels).forEach(function (k) { var v = sels[k].dr.value(); items[k] = { fb: v === 0 ? '私用' : v === 100 ? '全額を経費' : '割合', pct: v === 0 || v === 100 ? null : v, ask: sels[k].ask.checked }; });
       return items;
     };
     return card;
@@ -254,12 +275,18 @@
     var due = el('input', { type: 'text', inputmode: 'numeric', placeholder: '例：2026/09/17', maxlength: '10', class: 'due' }); due.value = (first.limit || r.due || '').replace(/-/g, '/');
     function dueIso() { var dm = /^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/.exec(due.value.trim()); return dm ? dm[1] + '-' + ('0' + dm[2]).slice(-2) + '-' + ('0' + dm[3]).slice(-2) : due.value.trim(); }
     function err(e) { if (e.message !== 'sess') { m.textContent = e.message; m.hidden = false; window.scrollTo(0, 0); } }
-    function save() {
+    function sets() { return cards.map(function (c) { return { wd: c.w.workdate, items: c.picked() }; }); }
+    function old(e) { return e && e.message === 'この操作はできません。'; }   // 中継がまだ前の版のとき：前のやり方（1つずつ）で行う
+    function save() {   // 保存して、表示の中身を返す（1回の通信）
       m.hidden = true;
-      return cards.reduce(function (p, c) { return p.then(function () { return api('oSet', { code: code, wd: c.w.workdate, due: dueIso(), items: c.picked() }); }); }, Promise.resolve());
+      return api('oSetAll', { code: code, due: dueIso(), sets: sets() }).then(function (x) { return x.status; }, function (e) {
+        if (!old(e)) throw e;
+        return cards.reduce(function (p, c) { return p.then(function () { return api('oSet', { code: code, wd: c.w.workdate, due: dueIso(), items: c.picked() }); }); }, Promise.resolve())
+          .then(function () { return api('oStatus', { code: code }); });
+      });
     }
     function preview() {
-      save().then(function () { return api('oStatus', { code: code }); }).then(function (r2) {
+      save().then(function (r2) {
         var wds = cards.map(function (c) { return c.w.workdate; }), shown = [];
         r2.works.forEach(function (w2) { if (wds.indexOf(w2.workdate) >= 0) w2.items.forEach(function (it) { if (it.ask !== false) shown.push([w2, it]); }); });
         out.textContent = '';
@@ -270,8 +297,12 @@
     }
     function send() {
       if (need && !code6.value) { m.textContent = '送る前に、上の欄へ認証アプリのいまの6桁を入れてください。'; m.hidden = false; window.scrollTo(0, 0); return; }
-      save().then(function () { return api('oSend', { code: code, wds: cards.map(function (c) { return c.w.workdate; }), due: dueIso(), totp: code6.value }); })
-        .then(function (x) { status(code, x); }).catch(err);
+      var wds = cards.map(function (c) { return c.w.workdate; });
+      m.hidden = true;
+      api('oSendAll', { code: code, wds: wds, due: dueIso(), totp: code6.value, sets: sets() }).then(function (x) { status(code, x, x.status); }, function (e) {
+        if (!old(e)) throw e;
+        return save().then(function () { return api('oSend', { code: code, wds: wds, due: dueIso(), totp: code6.value }); }).then(function (x) { status(code, x); });
+      }).catch(err);
     }
     return el('div', { class: 'card sendbox' }, [
       el('h2', { text: '顧問先へ送る' }),
