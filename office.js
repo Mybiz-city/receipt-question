@@ -148,7 +148,9 @@
       });
       show([el('button', { class: 'small soft', text: '顧問先の一覧へ戻る', on: { click: function () { list(null, null, true); } } }), m, keyBox,
         el('div', { class: 'card' }, [el('h1', { text: 'スキャン用パソコンの登録' }),
-          el('p', { class: 'sub', text: 'レシートスキャンを入れたパソコン1台ごとに、合言葉を1つ作ります。合言葉でできるのは、AIの読み取りと事務所への報告だけです（ドライブの中は見られません）。' }),
+          el('p', { class: 'sub', text: 'レシートスキャンのアプリを入れたパソコン1台ごと' }),
+          el('p', { class: 'sub', text: '→合言葉を1つ作り、ウェブアプリURL・合言葉をセットします。' }),
+          el('p', { class: 'sub', text: '合言葉でできるのは、AIの読み取りと事務所への報告だけです（ドライブの中は見られません）。' }),
           r.needTotp ? el('label', { text: '前に6桁を入れてから60分たちました。登録・作りなおし・停止のときは、認証アプリのいまの6桁を入れてから押します' }) : el('p', { class: 'sub', text: '6桁は、ログインから60分は入れなくて大丈夫です。' }),
           r.needTotp ? code6 : null,
           el('h2', { text: '新しいパソコンを登録' }),
