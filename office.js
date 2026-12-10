@@ -124,11 +124,18 @@
       var keyBox = null;
       if (made) {
         var k = el('input', { type: 'text', readonly: '' }); k.value = made.key;
+        var u = el('input', { type: 'text', readonly: '' }); u.value = API;
         keyBox = el('div', { class: 'card' }, [el('h2', { text: '「' + made.name + '」の合言葉' }),
           el('p', { class: 'warn', text: 'この1回だけ出ます。この画面を閉じると、もう表示できません（作りなおしはできます）。' }), k,
           el('button', { class: 'small', text: '合言葉をコピー', on: { click: function (ev) { k.select(); copy(made.key, ev.currentTarget, '合言葉をコピー'); } } }),
-          el('p', { class: 'sub', text: 'そのパソコンで setup の set_relay.bat（はじめてなら setup_scan.bat）を開き、中継の住所のあとに貼ります。チャット・メール・LINE には貼らないでください。' }),
-          el('p', { class: 'sub', text: '中継の住所：' + API })]);
+          el('h3', { text: 'ウェブアプリURL・合言葉の貼り付け場所' }),
+          el('p', { text: '初めて設定：setup_scan.bat' }),
+          el('p', { text: '2回目以降：set_relay.bat' }),
+          el('p', { class: 'sub', text: 'そのパソコンの setup フォルダの中にあります。開くと、URL、合言葉の順に聞かれます。' }),
+          u,
+          el('button', { class: 'small', text: 'URLをコピー', on: { click: function (ev) { u.select(); copy(API, ev.currentTarget, 'URLをコピー'); } } }),
+          el('p', { class: 'sub', text: '※URLは上の「https://script.google.com/～/exec」を貼り付けてください（デプロイを管理にあるウェブアプリのURLと同じものです）。' }),
+          el('p', { class: 'sub', text: '※合言葉はチャット・メール・LINEなどには貼らないで下さい。' })]);
       }
       var rows = r.pcs.map(function (p) {
         return el('tr', {}, [el('td', { text: p.name }), el('td', { text: p.off ? '停止（' + p.offAt + '）' : '使用中' }), el('td', { text: p.at }),
