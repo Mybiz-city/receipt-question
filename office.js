@@ -98,10 +98,60 @@
           urlBox.appendChild(el('button', { class: 'small', text: 'メッセージごとコピー', on: { click: function (ev) { ta.select(); copy(message, ev.currentTarget, 'メッセージごとコピー'); } } }));
         }
       }
-      show([m, urlBox, el('div', { class: 'card' }, [el('h1', { text: '顧問先の一覧' }),
+      show([el('button', { class: 'small soft', text: 'スキャン用パソコンの登録', on: { click: function () { pcs(); } } }), m, urlBox, el('div', { class: 'card' }, [el('h1', { text: '顧問先の一覧' }),
         r.needTotp ? el('label', { text: '前に6桁を入れてから60分たちました。URLを作る・番号を消すときは、認証アプリのいまの6桁を入れてから押します' }) : el('p', { class: 'sub', text: '6桁は、ログインから60分は入れなくて大丈夫です。' }),
         r.needTotp ? code6 : null,
         el('table', {}, [el('tr', {}, ['顧問先', '状態', 'URLの期限', '答え待ちの質問', '操作'].map(function (h) { return el('th', { text: h }); }))].concat(rows))])]);
+    }).catch(function () {});
+  }
+
+  // 第26.2版：スキャン用パソコンの登録（合言葉を作る・作りなおす・止める）。Apps Script を開かなくてよい
+  function pcs(made, note) {   // made：作った直後の合言葉（この1回だけ出す）
+    api('oPcs').then(function (r) {
+      var code6 = el('input', { type: 'text', inputmode: 'numeric', maxlength: '10', autocomplete: 'off', placeholder: '認証アプリの6桁' });
+      var name = el('input', { type: 'text', maxlength: '40', autocomplete: 'off', placeholder: '例：キンキ-01' });
+      var m = el('p', { class: note && note.bad ? 'warn' : 'done', text: note ? note.text : '', hidden: note ? null : '' });
+      function act(fn, args, done, ask) {
+        return function () {
+          if (r.needTotp && !code6.value) { m.className = 'warn'; m.textContent = '認証アプリのいまの6桁を入れてから押してください。'; m.hidden = false; return; }
+          if (ask && !window.confirm(ask)) return;
+          var send = typeof args === 'function' ? args() : args;
+          if (!send) return;
+          send.totp = code6.value;
+          api(fn, send).then(done).catch(function (e) { if (e.message !== 'sess') pcs(null, { text: e.message, bad: true }); });
+        };
+      }
+      var keyBox = null;
+      if (made) {
+        var k = el('input', { type: 'text', readonly: '' }); k.value = made.key;
+        keyBox = el('div', { class: 'card' }, [el('h2', { text: '「' + made.name + '」の合言葉' }),
+          el('p', { class: 'warn', text: 'この1回だけ出ます。この画面を閉じると、もう表示できません（作りなおしはできます）。' }), k,
+          el('button', { class: 'small', text: '合言葉をコピー', on: { click: function (ev) { k.select(); copy(made.key, ev.currentTarget, '合言葉をコピー'); } } }),
+          el('p', { class: 'sub', text: 'そのパソコンで setup の set_relay.bat（はじめてなら setup_scan.bat）を開き、中継の住所のあとに貼ります。チャット・メール・LINE には貼らないでください。' }),
+          el('p', { class: 'sub', text: '中継の住所：' + API })]);
+      }
+      var rows = r.pcs.map(function (p) {
+        return el('tr', {}, [el('td', { text: p.name }), el('td', { text: p.off ? '停止（' + p.offAt + '）' : '使用中' }), el('td', { text: p.at }),
+          el('td', { text: p.off ? '—' : p.used + '回' }), el('td', { text: p.id }),
+          el('td', {}, p.off ? [] : [
+            el('button', { class: 'small', text: '合言葉を作りなおす', on: { click: act('oPcRenew', { id: p.id }, function (x) { pcs(x, { text: '「' + p.name + '」の合言葉を作りなおしました。前の合言葉は使えなくなりました。' }); },
+              '「' + p.name + '」の合言葉を作りなおします。\n前の合言葉は、すぐに使えなくなります。そのパソコンに、新しい合言葉を入れなおすまで、AIの読み取りが止まります。\n\n作りなおしますか？') } }),
+            el('button', { class: 'small soft', text: '止める', on: { click: act('oPcOff', { id: p.id }, function () { pcs(null, { text: '「' + p.name + '」を止めました。' }); },
+              '「' + p.name + '」を止めます。\nそのパソコンは、AIの読み取りと事務所への報告ができなくなります。\n\n止めますか？') } })])]);
+      });
+      show([el('button', { class: 'small soft', text: '顧問先の一覧へ戻る', on: { click: function () { list(null, null, true); } } }), m, keyBox,
+        el('div', { class: 'card' }, [el('h1', { text: 'スキャン用パソコンの登録' }),
+          el('p', { class: 'sub', text: 'レシートスキャンを入れたパソコン1台ごとに、合言葉を1つ作ります。合言葉でできるのは、AIの読み取りと事務所への報告だけです（ドライブの中は見られません）。' }),
+          r.needTotp ? el('label', { text: '前に6桁を入れてから60分たちました。登録・作りなおし・停止のときは、認証アプリのいまの6桁を入れてから押します' }) : el('p', { class: 'sub', text: '6桁は、ログインから60分は入れなくて大丈夫です。' }),
+          r.needTotp ? code6 : null,
+          el('h2', { text: '新しいパソコンを登録' }),
+          el('label', { text: '呼び名（所属-連番。人の名前は入れません）' }), name,
+          el('button', { class: 'small', text: '登録して合言葉を作る', on: { click: act('oPcNew', function () {
+            if (!name.value.trim()) { m.className = 'warn'; m.textContent = '呼び名を入れてください（例：キンキ-01）。'; m.hidden = false; return null; }
+            return { name: name.value }; }, function (x) { pcs(x, { text: '「' + x.name + '」を登録しました。' }); }) } }),
+          el('h2', { text: '登録してあるパソコン　今月の上限 ' + r.cap + '回（全部あわせて）' }),
+          rows.length ? el('table', {}, [el('tr', {}, ['呼び名', '状態', '作った日', '今月の読み取り', '番号', '操作'].map(function (h) { return el('th', { text: h }); }))].concat(rows))
+            : el('p', { class: 'sub', text: 'まだ、登録がありません。' })])]);
     }).catch(function () {});
   }
 
